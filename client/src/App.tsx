@@ -10,6 +10,7 @@ import Home from "./pages/Home";
 import BuildHistory from "./pages/BuildHistory";
 import LLMSettings from "./pages/LLMSettings";
 import AuthGate from "./components/AuthGate";
+import BiambientPeach from "./components/BiambientPeach";
 
 function Router() {
   return (
@@ -44,6 +45,7 @@ function App() {
             <TooltipProvider>
               <Toaster />
               <Router />
+              <BiambientPeach />
             </TooltipProvider>
           </WizardProvider>
         </BilingualProvider>

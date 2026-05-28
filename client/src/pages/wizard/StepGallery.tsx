@@ -576,11 +576,11 @@ function RecipePreviewDrawer({
               style={{ background: "var(--surface)", border: "1px solid var(--line)" }}
             >
               <span className="text-xs font-semibold" style={{ color: "var(--ink-faint)" }}>
-                <BL human="Estimated monthly cost" ai="est_monthly_cost" />
+                <BL human="Est. 3rd-party costs" ai="est_software_cost" />
               </span>
               <span className="font-bold text-sm" style={{ fontFamily: "DM Mono, monospace", color: "var(--acid)" }}>
                 {recipe.estimatedCostCents === 0 ? (
-                  <BL human="Free tier" ai="cost=0" />
+                  <BL human="No paid services" ai="cost=0" />
                 ) : (
                   <BL
                     human={`~$${(recipe.estimatedCostCents / 100).toFixed(0)}/mo`}
@@ -1016,7 +1016,7 @@ export default function StepGallery() {
                         style={{ fontFamily: "DM Mono, monospace", color: "var(--ink-faint)" }}
                       >
                         {recipe.estimatedCostCents === 0 ? (
-                          <BL human="Free tier" ai="est_cost=0" />
+                          <BL human="No paid services" ai="est_cost=0" />
                         ) : (
                           <BL
                             human={`~$${(recipe.estimatedCostCents / 100).toFixed(0)}/mo`}

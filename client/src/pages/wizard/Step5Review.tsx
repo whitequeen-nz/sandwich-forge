@@ -327,7 +327,7 @@ export default function Step5Review() {
         <div className="card">
           <h3 className="font-bold text-sm mb-3 flex items-center gap-2">
             <span>💰</span>
-            <BL human="Cost estimate" ai="cost_estimate_usd" />
+            <BL human="Est. 3rd-party software costs" ai="est_software_cost_usd" />
           </h3>
           {breakdown.length === 0 ? (
             <div className="text-center py-4">
@@ -338,7 +338,7 @@ export default function Step5Review() {
                 $0
               </div>
               <div className="text-xs mt-1" style={{ color: "var(--success)" }}>
-                <BL human="Free tier stack" ai="cost=0 | all_free_tier" />
+                <BL human="No paid services required" ai="cost=0 | no_paid_services" />
               </div>
             </div>
           ) : (

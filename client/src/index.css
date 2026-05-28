@@ -512,6 +512,310 @@
     white-space: nowrap;
   }
 
+  /* ── Biambient Peach — floating badge ──────────────────────────────────── */
+  .biambient-float {
+    position: fixed;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 24px);
+    right: 20px;
+    z-index: 60;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    pointer-events: auto;
+  }
+
+  /* Tooltip chip */
+  .biambient-chip {
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    color: var(--ink-dim);
+    background: var(--panel);
+    border: 1px solid var(--line-strong);
+    padding: 3px 8px;
+    border-radius: 6px;
+    margin-bottom: 7px;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+  }
+  .biambient-float:hover .biambient-chip,
+  .biambient-float:focus-within .biambient-chip {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  /* Peach button */
+  .biambient-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #FFC4A0 0%, #FFB088 30%, #FF8B6B 70%, #FF6B5B 100%);
+    border: 1.5px solid rgba(255,255,255,0.12);
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.14s cubic-bezier(0.23, 1, 0.32, 1), box-shadow 0.2s ease;
+    box-shadow: 0 4px 16px rgba(255,107,91,0.40), 0 2px 6px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.15);
+    display: grid;
+    place-items: center;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .biambient-btn:hover {
+    transform: scale(1.06);
+    box-shadow: 0 6px 22px rgba(255,107,91,0.50), 0 2px 8px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.15);
+  }
+  .biambient-btn:active { transform: scale(0.92); }
+
+  /* Leaf */
+  .biambient-btn::before {
+    content: '';
+    position: absolute;
+    top: -4px; right: 10px;
+    width: 7px; height: 10px;
+    background: #5A7040;
+    border-radius: 50% 50% 0 50%;
+    transform: rotate(28deg);
+    z-index: 1;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  }
+
+  /* Specular highlight */
+  .biambient-btn::after {
+    content: '';
+    position: absolute;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.32);
+    top: 9px; left: 10px;
+    filter: blur(2px);
+  }
+
+  /* Status dot */
+  .biambient-dot {
+    position: absolute;
+    bottom: 0; right: 0;
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    background: #4ADE80;
+    border: 2px solid var(--bg, #0a0a0a);
+  }
+
+  /* Panel overlay */
+  .biambient-overlay {
+    position: fixed; inset: 0;
+    background: rgba(0,0,0,0.60);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 210;
+  }
+
+  /* Slide-up panel */
+  .biambient-panel {
+    position: fixed;
+    bottom: 0; left: 0; right: 0;
+    background: var(--bg, #0a0a0a);
+    border-top: 1px solid var(--line-strong);
+    border-top-left-radius: 20px;
+    border-top-right-radius: 20px;
+    z-index: 220;
+    transform: translateY(100%);
+    transition: transform 0.30s cubic-bezier(0.16, 1, 0.3, 1);
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .biambient-panel.open { transform: translateY(0); }
+
+  .biambient-grabber {
+    width: 36px; height: 4px;
+    background: var(--line-strong);
+    border-radius: 2px;
+    margin: 10px auto 0;
+    flex-shrink: 0;
+  }
+
+  .biambient-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 20px 0;
+    flex-shrink: 0;
+  }
+
+  .biambient-mini-peach {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #FFC4A0, #FF6B5B);
+    position: relative;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(255,107,91,0.35);
+  }
+  .biambient-mini-peach::before {
+    content: '';
+    position: absolute;
+    top: -2px; right: 7px;
+    width: 5px; height: 7px;
+    background: #5A7040;
+    border-radius: 50% 50% 0 50%;
+    transform: rotate(28deg);
+  }
+  .biambient-mini-peach::after {
+    content: '';
+    position: absolute;
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.28);
+    top: 5px; left: 5px;
+    filter: blur(1px);
+  }
+
+  .biambient-panel-title {
+    font-family: ui-serif, Georgia, serif;
+    font-size: 18px; font-weight: 400;
+    letter-spacing: -0.01em;
+    margin-left: 8px;
+    color: var(--ink, #f5f1ea);
+  }
+  .biambient-panel-title em { font-style: italic; color: #FF6B5B; }
+
+  .biambient-close {
+    width: 28px; height: 28px;
+    border-radius: 50%;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    color: var(--ink-dim);
+    font-size: 18px; line-height: 1;
+    cursor: pointer;
+    display: grid; place-items: center;
+    transition: background 0.12s;
+  }
+  .biambient-close:active { background: var(--line); }
+
+  .biambient-arch-note {
+    font-family: ui-monospace, monospace;
+    font-size: 9.5px;
+    color: var(--ink-dim);
+    letter-spacing: 0.06em;
+    padding: 6px 10px;
+    background: rgba(255,107,91,0.05);
+    border: 1px solid rgba(255,107,91,0.12);
+    border-radius: 7px;
+    margin: 10px 20px 0;
+    flex-shrink: 0;
+  }
+
+  .biambient-body {
+    flex: 1;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 16px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .biambient-tagline {
+    font-family: ui-serif, Georgia, serif;
+    font-size: 15px;
+    color: var(--ink, #f5f1ea);
+    line-height: 1.5;
+    opacity: 0.85;
+  }
+
+  .biambient-principle {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .biambient-principle p {
+    font-size: 13px;
+    color: var(--ink-dim);
+    line-height: 1.6;
+  }
+  .biambient-principle strong { color: var(--ink, #f5f1ea); }
+
+  .biambient-principle-label {
+    font-family: ui-monospace, monospace;
+    font-size: 9px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--ink-dim);
+    margin-bottom: 2px;
+  }
+
+  .biambient-examples {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: rgba(255,107,91,0.04);
+    border: 1px solid rgba(255,107,91,0.12);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+
+  .biambient-example-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+
+  .biambient-layer {
+    font-family: ui-monospace, monospace;
+    font-size: 8px;
+    letter-spacing: 0.08em;
+    padding: 2px 5px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .biambient-layer.human {
+    background: rgba(255,107,91,0.15);
+    color: #FF6B5B;
+  }
+  .biambient-layer.machine {
+    background: rgba(74,222,128,0.12);
+    color: #4ADE80;
+  }
+
+  .biambient-example-text {
+    color: var(--ink, #f5f1ea);
+    font-size: 11px;
+  }
+  .biambient-example-text.mono {
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
+    color: #4ADE80;
+    opacity: 0.85;
+  }
+
+  .biambient-commitment {
+    font-size: 13px;
+    color: var(--ink, #f5f1ea);
+    line-height: 1.6;
+    padding: 10px 12px;
+    background: rgba(255,107,91,0.06);
+    border: 1px solid rgba(255,107,91,0.15);
+    border-radius: 10px;
+  }
+
+  .biambient-charter-link {
+    font-family: ui-monospace, monospace;
+    font-size: 11px;
+    color: #FF6B5B;
+    text-decoration: none;
+    letter-spacing: 0.04em;
+    align-self: flex-start;
+    padding: 6px 0;
+    transition: opacity 0.15s;
+  }
+  .biambient-charter-link:hover { opacity: 0.75; }
+
   /* Progress bar */
   .progress-track {
     @apply w-full h-2 rounded-full overflow-hidden;

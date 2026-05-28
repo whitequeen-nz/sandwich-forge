@@ -158,14 +158,14 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
       {step >= 1 && step <= 5 && (
         <div className="cost-bar animate-slide-up">
           <span style={{ color: "var(--ink-faint)", fontSize: "11px" }}>
-            <BL human="Est. monthly" ai="est_monthly_usd" />
+            <BL human="Est. 3rd-party" ai="est_software_usd" />
           </span>
           <span
             className="font-bold text-base"
             style={{ fontFamily: "DM Mono, monospace" }}
           >
             {total === 0 ? (
-              <BL human="Free tier" ai="cost=0_free" />
+              <BL human="No paid services" ai="cost=0" />
             ) : (
               `$${totalDollars}/mo`
             )}

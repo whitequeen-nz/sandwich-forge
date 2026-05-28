@@ -224,3 +224,9 @@
 - [x] Generate well-commented .env.example with sections: App, Database, Auth, LLM Provider, MCP Servers, GitHub, Project-specific
 - [x] Inject .env.example into repo push (generated after scaffold merge, before GitHub push)
 - [x] .env and .env.local excluded in .gitignore; .env.example is NOT ignored (committed as template)
+
+## UI Tweaks — Biambient + Pricing
+- [x] Fix pricing copy: "Est. 3rd-party costs" / "Est. 3rd-party software costs" across StepGallery, WizardLayout, Step5Review
+- [x] Remove the black "Free tier" badge/banner — replaced with "No paid services" / "No paid services required" everywhere
+- [x] Add the Biambient Peach floating badge (bottom-right, fixed) globally via App.tsx — appears on all screens
+- [x] Peach badge: coral gradient circle with leaf + specular highlight, green status dot, "BIAMBIENT" tooltip chip on hover, slide-up panel with charter summary + examples + link
