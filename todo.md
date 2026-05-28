@@ -230,3 +230,20 @@
 - [x] Remove the black "Free tier" badge/banner — replaced with "No paid services" / "No paid services required" everywhere
 - [x] Add the Biambient Peach floating badge (bottom-right, fixed) globally via App.tsx — appears on all screens
 - [x] Peach badge: coral gradient circle with leaf + specular highlight, green status dot, "BIAMBIENT" tooltip chip on hover, slide-up panel with charter summary + examples + link
+
+## Biambient Peach — Full Rebuild
+- [x] Resize to 2/3 (button 30px, status dot 9px, leaf proportional)
+- [x] 3-tab panel: Controls, Manifest, Audit Log (matching the-peach.html)
+- [x] Controls tab: Bilingual mode toggle, Read-only posture toggle, Require approval toggle, Block deletions toggle; status badge reflects state (green=write, amber=readonly, red=offline)
+- [x] Manifest tab: render Sandwich-specific operations with ALLOWED/BLOCKED/APPROVAL badges based on policy; Absent-by-design section
+- [x] Audit Log tab: filterable log (ALL/HUMAN/AGENT/SYSTEM/BLOCKED), seeded with realistic history, live entries on policy changes
+- [x] Telemetry beacon: ping Biambient uptake registry on mount + policy change; receive uptake stats (total apps, agent reads today) and display in panel
+- [x] biambient-peach skill created at /home/ubuntu/skills/biambient-peach/ (SKILL.md + BiambientPeach.tsx template + biambient-peach.css + telemetry.md reference)
+
+## Biambient Peach — Canonical PeachyWeb.mount() Rewrite
+- [x] biambient-peach skill updated: old React component templates removed, replaced with peachyweb.js (canonical vanilla JS) + BiambientPeach.tsx (thin React wrapper) + SKILL.md (PeachyWeb.mount() API docs)
+- [x] peachyweb.js extracted from peach-component.html START/END markers and copied to client/public/peachyweb.js
+- [x] BiambientPeach.tsx rewritten as a thin wrapper: injects /peachyweb.js, calls PeachyWeb.mount() with Sandwich manifest, exposes usePeach() context hook
+- [x] App.tsx updated: BiambientPeach wraps Router as a context provider (children pattern)
+- [x] Sandwich manifest defined: list_builds, get_build, start_build, approve_hitl, reject_hitl, rerun_build, create_repo, save_recipe, delete_recipe, delete_build
+- [x] All 16 tests pass, TypeScript 0 errors, skill validated

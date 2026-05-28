@@ -44,8 +44,9 @@ function App() {
           <WizardProvider>
             <TooltipProvider>
               <Toaster />
-              <Router />
-              <BiambientPeach />
+              <BiambientPeach>
+                <Router />
+              </BiambientPeach>
             </TooltipProvider>
           </WizardProvider>
         </BilingualProvider>
