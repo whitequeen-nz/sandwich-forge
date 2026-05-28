@@ -3,8 +3,9 @@ import { useWizard } from "@/contexts/WizardContext";
 import { BL, useBilingual } from "@/contexts/BilingualContext";
 import BilingualToggle from "@/components/BilingualToggle";
 import { type WizardConfig } from "@/lib/wizardData";
-import { SearchIcon, ArrowRightIcon, SparklesIcon, ZapIcon, BookmarkIcon, TrashIcon, EyeIcon, XIcon, Loader2Icon } from "lucide-react";
+import { SearchIcon, ArrowRightIcon, SparklesIcon, ZapIcon, BookmarkIcon, TrashIcon, EyeIcon, XIcon, Loader2Icon, SettingsIcon } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 
@@ -711,9 +712,22 @@ export default function StepGallery() {
             </div>
           </div>
         </div>
-        <span className="pill text-xs hidden sm:flex" style={{ fontFamily: "DM Mono, monospace" }}>
-          {mode === "ai" ? "recipe_gallery" : mode === "both" ? "recipe_gallery | gallery" : "v0.1-alpha"}
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="pill text-xs hidden sm:flex" style={{ fontFamily: "DM Mono, monospace" }}>
+            {mode === "ai" ? "recipe_gallery" : mode === "both" ? "recipe_gallery | gallery" : "v0.1-alpha"}
+          </span>
+          <Link href="/settings/llm">
+            <button
+              className="btn-secondary flex items-center gap-1.5 text-xs px-2 py-1.5"
+              title="LLM Provider Settings"
+            >
+              <SettingsIcon size={12} />
+              <span className="hidden sm:inline">
+                <BL human="LLM" ai="nav=llm_settings" />
+              </span>
+            </button>
+          </Link>
+        </div>
       </header>
 
       {/* ── Hero ── */}

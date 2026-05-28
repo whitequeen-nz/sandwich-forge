@@ -173,3 +173,32 @@
 - [x] Security agent flags packages with known CVEs at the selected version and suggests safe alternatives
 - [x] Version decisions logged with reasoning (e.g. "Downgraded react-query 5→4 — target Node 16 lacks fetch API")
 - [x] Done screen shows version flex report: what was adjusted and why
+
+## Agent Error Recovery System
+- [x] Error taxonomy — classify errors into 4 types: TOOL_ERROR (LLM call failed), PKG_ERROR (package not found / install failed), TIMEOUT_ERROR (agent took too long), LOGIC_ERROR (agent output failed validation)
+- [x] Retry policy per error type — TOOL_ERROR: retry up to 3x with exponential backoff; PKG_ERROR: try fallback package list then escalate; TIMEOUT_ERROR: retry once with simplified prompt; LOGIC_ERROR: inject error context and retry once
+- [x] Fallback package registry — for each common package, define 1-2 alternatives the agent can substitute automatically (e.g. axios → fetch, moment → date-fns, lodash → native)
+- [x] Error quarantine — if an agent fails all retries, quarantine that stage (mark as FAILED), continue remaining stages where possible, and surface a recovery report at the end
+- [x] HITL escalation on unrecoverable error — pause build and present the error + retry options to the human before abandoning
+- [x] Error log lines in Build Console — show retry attempts, fallback substitutions, and quarantine events as distinct log line types with colour coding
+- [x] Recovery report on Done screen — if any stage was quarantined or had retries, show a Recovery Report tab with full error details, what was retried, what was substituted, and what needs manual attention
+- [x] Error state persisted to DB — store error type, message, retry count, and resolution in build_logs table
+
+## GitHub Token UI
+- [x] First-time token prompt on Done screen — when user clicks "Create Repo" and no token is stored, show an inline input card asking for a GitHub Personal Access Token
+- [x] Store token in sessionStorage (not DB) — token lives for the session only, never persisted server-side
+- [x] Pass token to createRepo tRPC mutation as an argument
+- [x] Handle invalid/expired token gracefully with a clear error message and re-prompt
+- [ ] Show token status indicator — "Connected as @username" once validated, with a "Change token" link (future enhancement)
+
+## Build History File-Tree Diff
+- [x] DiffTreeView component — side-by-side file tree showing files added/removed/shared between two builds
+- [x] Diff computed from the outputFileTree JSON stored in each build record
+- [x] Expandable shared-files section — files present in both builds collapsed by default
+- [x] Wire into the existing compare mode in BuildHistory.tsx
+- [ ] Expandable file nodes — clicking a modified file shows a simple text diff (future enhancement)
+
+## Gallery LLM Settings Link
+- [x] Add a Settings gear icon to the top-right of the Gallery screen (StepGallery.tsx)
+- [x] Link navigates to /settings/llm
+- [x] Tooltip: "Configure LLM provider"

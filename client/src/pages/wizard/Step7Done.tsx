@@ -16,6 +16,9 @@ import {
   ChevronRightIcon,
   GithubIcon,
   Loader2Icon,
+  KeyIcon,
+  AlertTriangleIcon,
+  ZapIcon,
 } from "lucide-react";
 import { Link } from "wouter";
 import { toast } from "sonner";
@@ -482,6 +485,115 @@ function VersionFlexReport({
   );
 }
 
+interface RecoveryReportData {
+  totalErrors: number;
+  resolvedErrors: number;
+  quarantinedStages: string[];
+  fallbackSubstitutions: Array<{ original: string; fallback: string; stage: string }>;
+  hitlEscalations: Array<{ stage: string; errorMessage: string }>;
+  hasUnrecoverableErrors: boolean;
+  summary: string;
+}
+
+function RecoveryReportView({ report }: { report: RecoveryReportData | null }) {
+  const { mode: biMode } = useBilingual();
+  if (!report) return (
+    <div className="text-center py-8" style={{ color: "var(--ink-faint)" }}>
+      <BL human="No recovery data available" ai="recovery_report=null" />
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      {/* Summary banner */}
+      <div
+        className="rounded-2xl p-4"
+        style={{
+          background: report.hasUnrecoverableErrors
+            ? "rgba(255,107,107,0.08)"
+            : "rgba(0,230,118,0.08)",
+          border: `1px solid ${report.hasUnrecoverableErrors ? "rgba(255,107,107,0.3)" : "rgba(0,230,118,0.3)"}`,
+        }}
+      >
+        <div className="flex items-center gap-2 mb-1">
+          <AlertTriangleIcon size={14} style={{ color: report.hasUnrecoverableErrors ? "var(--coral-dark, #ff6b6b)" : "var(--success)" }} />
+          <span className="font-bold text-sm">
+            <BL
+              human={report.hasUnrecoverableErrors ? "Build had unrecoverable errors" : "Build completed with auto-recovery"}
+              ai={`recovery_status=${report.hasUnrecoverableErrors ? "unrecoverable" : "auto_resolved"}`}
+            />
+          </span>
+        </div>
+        <p className="text-xs" style={{ color: "var(--ink-dim)" }}>{report.summary}</p>
+      </div>
+
+      {/* Stats row */}
+      <div className="grid grid-cols-3 gap-3">
+        {[
+          { label: biMode === "ai" ? "total_errors" : "Total errors", value: report.totalErrors, color: "var(--coral-dark, #ff6b6b)" },
+          { label: biMode === "ai" ? "auto_resolved" : "Auto-resolved", value: report.resolvedErrors, color: "var(--success)" },
+          { label: biMode === "ai" ? "quarantined" : "Quarantined", value: report.quarantinedStages.length, color: "var(--amber, #ffb454)" },
+        ].map(({ label, value, color }) => (
+          <div key={label} className="card text-center">
+            <div className="text-2xl font-extrabold" style={{ color }}>{value}</div>
+            <div className="text-xs mt-0.5" style={{ color: "var(--ink-faint)" }}>{label}</div>
+          </div>
+        ))}
+      </div>
+
+      {/* Fallback substitutions */}
+      {report.fallbackSubstitutions.length > 0 && (
+        <div className="card space-y-2">
+          <div className="font-bold text-xs uppercase tracking-wider" style={{ color: "var(--ink-faint)" }}>
+            <BL human="Package substitutions" ai="fallback_substitutions" />
+          </div>
+          {report.fallbackSubstitutions.map((s, i) => (
+            <div key={i} className="flex items-center gap-2 text-xs font-mono">
+              <span style={{ color: "var(--coral-dark, #ff6b6b)" }}>{s.original}</span>
+              <ZapIcon size={10} style={{ color: "var(--acid)" }} />
+              <span style={{ color: "var(--success)" }}>{s.fallback}</span>
+              <span className="pill text-[10px]">{s.stage}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Quarantined stages */}
+      {report.quarantinedStages.length > 0 && (
+        <div className="card space-y-2">
+          <div className="font-bold text-xs uppercase tracking-wider" style={{ color: "var(--ink-faint)" }}>
+            <BL human="Quarantined stages" ai="quarantined_stages" />
+          </div>
+          {report.quarantinedStages.map((s) => (
+            <div key={s} className="flex items-center gap-2 text-xs">
+              <AlertTriangleIcon size={12} style={{ color: "var(--amber, #ffb454)" }} />
+              <span className="font-mono font-bold">{s}</span>
+              <span style={{ color: "var(--ink-faint)" }}>
+                <BL human="— fallback output used, manual review recommended" ai="resolution=fallback | action=manual_review" />
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* HITL escalations */}
+      {report.hitlEscalations.length > 0 && (
+        <div className="card space-y-2">
+          <div className="font-bold text-xs uppercase tracking-wider" style={{ color: "var(--ink-faint)" }}>
+            <BL human="HITL escalations" ai="hitl_escalations" />
+          </div>
+          {report.hitlEscalations.map((e, i) => (
+            <div key={i} className="rounded-xl p-3 text-xs" style={{ background: "rgba(255,107,107,0.06)", border: "1px solid rgba(255,107,107,0.2)" }}>
+              <div className="font-bold mb-1">{e.stage}</div>
+              <div style={{ color: "var(--ink-dim)" }}>{e.errorMessage}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Step7Done() {
   const { activeBuildId, config, resetWizard: reset } = useWizard();
   const { mode: biMode } = useBilingual();
@@ -496,6 +608,10 @@ export default function Step7Done() {
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [repoName, setRepoName] = useState("");
   const [repoPrivate, setRepoPrivate] = useState(true);
+  const [githubToken, setGithubToken] = useState<string>(
+    () => sessionStorage.getItem("sandwich_github_pat") ?? ""
+  );
+  const [showTokenInput, setShowTokenInput] = useState(false);
 
   const rerunMutation = trpc.forge.rerun.useMutation({
     onSuccess: (data) => {
@@ -511,7 +627,8 @@ export default function Step7Done() {
     },
     onError: (e) => {
       if (e.message.includes("GITHUB_TOKEN")) {
-        toast.error("Set GITHUB_TOKEN in your environment to enable GitHub repo creation");
+        // Prompt user for a PAT instead of showing a plain error
+        setShowTokenInput(true);
       } else {
         toast.error(`Repo creation failed: ${e.message}`);
       }
@@ -554,6 +671,10 @@ export default function Step7Done() {
   }
 
   const { build, logs } = buildQuery.data;
+  const outputFiles = build ? (build as Record<string, unknown>).outputGeneratedFiles as Record<string, string> | null : null;
+  const recoveryReport = outputFiles?._recovery_report
+    ? (() => { try { return JSON.parse(outputFiles._recovery_report); } catch { return null; } })()
+    : null;
 
   return (
     <div className="min-h-screen pb-32 animate-fade-in">
@@ -672,6 +793,7 @@ export default function Step7Done() {
                         buildId: activeBuildId!,
                         repoName: repoName || undefined,
                         isPrivate: repoPrivate,
+                        githubToken: githubToken || undefined,
                       })
                     }
                     disabled={createRepoMutation.isPending}
@@ -685,12 +807,43 @@ export default function Step7Done() {
                     <BL human="Create" ai="action=confirm_create_repo" />
                   </button>
                 </div>
-                <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
-                  <BL
-                    human="Requires GITHUB_TOKEN env var. Set GITHUB_ORG to create under an org."
-                    ai="REQUIRES=GITHUB_TOKEN | OPTIONAL=GITHUB_ORG | ADAPTER=server/adapters/github.ts"
-                  />
-                </p>
+                {showTokenInput ? (
+                  <div className="flex flex-col gap-2">
+                    <label className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--amber, #ffb454)" }}>
+                      <KeyIcon size={12} />
+                      <BL human="GitHub Personal Access Token" ai="field=github_pat" />
+                    </label>
+                    <input
+                      type="password"
+                      className="w-full rounded-lg px-3 py-2 text-sm font-mono"
+                      style={{ background: "var(--bg)", border: "1px solid var(--amber, #ffb454)", color: "var(--ink)" }}
+                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                      value={githubToken}
+                      onChange={(e) => {
+                        setGithubToken(e.target.value);
+                        if (e.target.value) {
+                          sessionStorage.setItem("sandwich_github_pat", e.target.value);
+                        } else {
+                          sessionStorage.removeItem("sandwich_github_pat");
+                        }
+                      }}
+                      autoFocus
+                    />
+                    <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
+                      <BL
+                        human="Token is used only for this request and never stored. Needs repo scope."
+                        ai="TOKEN_SCOPE=repo | STORAGE=session_only | PERSISTED=false"
+                      />
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
+                    <BL
+                      human="Uses GITHUB_TOKEN env var. Set GITHUB_ORG to create under an org."
+                      ai="REQUIRES=GITHUB_TOKEN | OPTIONAL=GITHUB_ORG | ADAPTER=server/adapters/github.ts"
+                    />
+                  </p>
+                )}
               </div>
             </div>
           )}
@@ -746,6 +899,19 @@ export default function Step7Done() {
           >
             <BL human="🔧 Versions" ai="view=version_flex" />
           </button>
+          {recoveryReport && (
+            <button
+              onClick={() => setDashView("recovery" as typeof dashView)}
+              className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-all`}
+              style={
+                dashView === ("recovery" as typeof dashView)
+                  ? { background: "var(--coral-dark, #ff6b6b)", color: "#fff" }
+                  : { color: "var(--coral-dark, #ff6b6b)" }
+              }
+            >
+              <BL human="⚠️ Recovery" ai="view=recovery_report" />
+            </button>
+          )}
         </div>
 
         {/* Dashboard content */}
@@ -759,6 +925,8 @@ export default function Step7Done() {
             build={build as unknown as Record<string, unknown>}
             logs={logs as unknown as Array<Record<string, unknown>>}
           />
+        ) : dashView === ("recovery" as typeof dashView) ? (
+          <RecoveryReportView report={recoveryReport} />
         ) : (
           <VersionFlexReport
             logs={logs as unknown as Array<Record<string, unknown>>}

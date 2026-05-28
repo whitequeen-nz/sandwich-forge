@@ -33,21 +33,23 @@ export async function createRepoWithFiles(
   repoName: string,
   description: string,
   files: FileEntry[],
-  isPrivate = true
+  isPrivate = true,
+  githubToken?: string
 ): Promise<RepoCreateResult> {
-  if (!TOKEN) {
-    throw new Error("GITHUB_TOKEN is not set. Set it in your environment to enable GitHub repo creation.");
+  const effectiveToken = githubToken ?? TOKEN;
+  if (!effectiveToken) {
+    throw new Error("GITHUB_TOKEN is not set. Set it in your environment or provide a token via the UI to enable GitHub repo creation.");
   }
 
   const headers = {
-    Authorization: `Bearer ${TOKEN}`,
+    Authorization: `Bearer ${effectiveToken}`,
     Accept: "application/vnd.github+json",
     "Content-Type": "application/json",
     "X-GitHub-Api-Version": "2022-11-28",
   };
 
   // 1. Determine owner (org or authenticated user)
-  const owner = process.env.GITHUB_ORG ?? (await getAuthenticatedUser(headers));
+  const owner = process.env.GITHUB_ORG ?? (await getAuthenticatedUser(headers, effectiveToken));
 
   // 2. Create the repo
   const createEndpoint = process.env.GITHUB_ORG
@@ -149,7 +151,7 @@ export async function createRepoWithFiles(
   };
 }
 
-async function getAuthenticatedUser(headers: Record<string, string>): Promise<string> {
+async function getAuthenticatedUser(headers: Record<string, string>, _token?: string): Promise<string> {
   const res = await fetch(`${BASE_URL}/user`, { headers });
   if (!res.ok) throw new Error(`GitHub auth check failed (${res.status})`);
   const user = (await res.json()) as { login: string };

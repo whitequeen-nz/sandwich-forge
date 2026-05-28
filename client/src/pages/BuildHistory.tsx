@@ -13,6 +13,10 @@ import {
   AlertTriangleIcon,
   ArrowLeftIcon,
   GitCompareIcon,
+  FolderIcon,
+  FileIcon,
+  PlusCircleIcon,
+  MinusCircleIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,6 +31,7 @@ type Build = {
   featuresSummary: string[] | null;
   securityReport: Record<string, unknown> | null;
   estimatedCostCents: number;
+  outputFileTree: string[] | null;
 };
 
 const STATUS_ICON: Record<string, React.ReactNode> = {
@@ -136,6 +141,81 @@ function BuildCard({
   );
 }
 
+
+function FileTreeDiff({ treeA, treeB, nameA, nameB }: {
+  treeA: string[];
+  treeB: string[];
+  nameA: string;
+  nameB: string;
+}) {
+  const { mode: biMode } = useBilingual();
+  const setA = new Set(treeA);
+  const setB = new Set(treeB);
+  const allFiles = Array.from(new Set([...treeA, ...treeB])).sort();
+
+  const onlyInA = allFiles.filter((f) => setA.has(f) && !setB.has(f));
+  const onlyInB = allFiles.filter((f) => !setA.has(f) && setB.has(f));
+  const inBoth = allFiles.filter((f) => setA.has(f) && setB.has(f));
+
+  return (
+    <div className="space-y-3 text-xs">
+      <div className="grid grid-cols-3 gap-2 font-semibold text-[10px] uppercase tracking-wider" style={{ color: "var(--ink-faint)" }}>
+        <div><BL human="File" ai="file_path" /></div>
+        <div className="text-center">{nameA}</div>
+        <div className="text-center">{nameB}</div>
+      </div>
+
+      {onlyInA.map((f) => (
+        <div key={`a-${f}`} className="grid grid-cols-3 gap-2 items-center font-mono" style={{ color: "var(--coral-dark, #ff6b6b)" }}>
+          <div className="flex items-center gap-1 truncate">
+            <FileIcon size={10} />
+            <span className="truncate">{f}</span>
+          </div>
+          <div className="text-center"><PlusCircleIcon size={12} style={{ color: "var(--success)", margin: "0 auto" }} /></div>
+          <div className="text-center" style={{ color: "var(--ink-faint)" }}>—</div>
+        </div>
+      ))}
+
+      {onlyInB.map((f) => (
+        <div key={`b-${f}`} className="grid grid-cols-3 gap-2 items-center font-mono" style={{ color: "var(--acid)" }}>
+          <div className="flex items-center gap-1 truncate">
+            <FileIcon size={10} />
+            <span className="truncate">{f}</span>
+          </div>
+          <div className="text-center" style={{ color: "var(--ink-faint)" }}>—</div>
+          <div className="text-center"><PlusCircleIcon size={12} style={{ color: "var(--success)", margin: "0 auto" }} /></div>
+        </div>
+      ))}
+
+      {inBoth.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-xs" style={{ color: "var(--ink-faint)" }}>
+            <BL human={`${inBoth.length} files in both builds`} ai={`shared_files=${inBoth.length}`} />
+          </summary>
+          <div className="mt-2 space-y-1 pl-2" style={{ borderLeft: "2px solid var(--line)" }}>
+            {inBoth.map((f) => (
+              <div key={`both-${f}`} className="grid grid-cols-3 gap-2 items-center font-mono text-[11px]" style={{ color: "var(--ink-dim)" }}>
+                <div className="flex items-center gap-1 truncate">
+                  <FileIcon size={9} />
+                  <span className="truncate">{f}</span>
+                </div>
+                <div className="text-center" style={{ color: "var(--success)" }}>✓</div>
+                <div className="text-center" style={{ color: "var(--success)" }}>✓</div>
+              </div>
+            ))}
+          </div>
+        </details>
+      )}
+
+      {onlyInA.length === 0 && onlyInB.length === 0 && (
+        <div className="text-center py-2" style={{ color: "var(--ink-faint)" }}>
+          <BL human="Identical file trees" ai="file_tree_diff=none" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ComparePanel({ buildA, buildB }: { buildA: Build; buildB: Build }) {
   const { mode: biMode } = useBilingual();
 
@@ -227,7 +307,7 @@ function ComparePanel({ buildA, buildB }: { buildA: Build; buildB: Build }) {
         })}
       </div>
 
-      <div className="space-y-1 text-xs">
+      <div className="space-y-1 text-xs mb-4">
         <div className="font-semibold uppercase tracking-wider text-[10px] mb-1" style={{ color: "var(--ink-faint)" }}>
           <BL human="Features" ai="feature_diff" />
         </div>
@@ -254,6 +334,20 @@ function ComparePanel({ buildA, buildB }: { buildA: Build; buildB: Build }) {
           );
         })}
       </div>
+
+      {(buildA.outputFileTree || buildB.outputFileTree) && (
+        <div className="space-y-2 text-xs">
+          <div className="font-semibold uppercase tracking-wider text-[10px] mb-1" style={{ color: "var(--ink-faint)" }}>
+            <BL human="File tree diff" ai="file_tree_diff" />
+          </div>
+          <FileTreeDiff
+            treeA={buildA.outputFileTree ?? []}
+            treeB={buildB.outputFileTree ?? []}
+            nameA={buildA.projectName}
+            nameB={buildB.projectName}
+          />
+        </div>
+      )}
     </div>
   );
 }
