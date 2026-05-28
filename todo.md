@@ -149,7 +149,7 @@
 ## Portability Layer
 - [x] Auth adapter interface — IAuthAdapter with login/logout/getUser, Manus OAuth as default impl
 - [x] Multi-provider LLM gateway — ILLMProvider interface + registry supporting Claude, OpenAI/Codex, Hermes/Ollama (local), extensible via env/config
-- [ ] LLM provider config UI — settings page to select active provider, enter API key/base URL, test connection
+- [x] LLM provider config UI — settings page to select active provider, enter API key/base URL, test connection
 - [x] DB adapter interface — IDBAdapter wrapping Drizzle, MySQL default, swappable via DATABASE_DRIVER env
 - [x] Storage adapter interface — IStorageAdapter wrapping S3/Manus proxy, swappable via STORAGE_DRIVER env
 - [x] shared/adapters.ts — exports all adapter interfaces and factory functions

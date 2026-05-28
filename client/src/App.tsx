@@ -8,6 +8,7 @@ import { BilingualProvider } from "./contexts/BilingualContext";
 import { WizardProvider } from "./contexts/WizardContext";
 import Home from "./pages/Home";
 import BuildHistory from "./pages/BuildHistory";
+import LLMSettings from "./pages/LLMSettings";
 import AuthGate from "./components/AuthGate";
 
 function Router() {
@@ -21,6 +22,11 @@ function Router() {
       <Route path="/history">
         <AuthGate>
           <BuildHistory />
+        </AuthGate>
+      </Route>
+      <Route path="/settings/llm">
+        <AuthGate>
+          <LLMSettings />
         </AuthGate>
       </Route>
       <Route path="/404" component={NotFound} />

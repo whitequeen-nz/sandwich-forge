@@ -2,7 +2,8 @@ import { useWizard, WIZARD_STEPS, type WizardStep } from "@/contexts/WizardConte
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import BilingualToggle from "@/components/BilingualToggle";
 import { estimateMonthlyCost } from "@/lib/wizardData";
-import { CheckIcon, ChevronLeftIcon, LogOut, User } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon, LogOut, User, Settings } from "lucide-react";
+import { Link } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 
@@ -56,6 +57,14 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
             <ChevronLeftIcon size={13} />
             <BL human="Gallery" ai="gallery" />
           </button>
+          <Link href="/settings/llm">
+            <button
+              className="btn-ghost p-1.5"
+              title="LLM Provider Settings"
+            >
+              <Settings size={14} style={{ color: "var(--ink-dim)" }} />
+            </button>
+          </Link>
           <span
             className="pill text-xs hidden sm:flex"
             style={{ fontFamily: "DM Mono, monospace" }}
