@@ -1,31 +1,36 @@
-import { useAuth } from "@/_core/hooks/useAuth";
-import { Button } from "@/components/ui/button";
-import { Loader2 } from "lucide-react";
-import { getLoginUrl } from "@/const";
-import { Streamdown } from 'streamdown';
+import { useWizard } from "@/contexts/WizardContext";
+import WizardLayout from "@/components/WizardLayout";
+import Step0Mode from "./wizard/Step0Mode";
+import Step1Stack from "./wizard/Step1Stack";
+import Step2Features from "./wizard/Step2Features";
+import Step3Packages from "./wizard/Step3Packages";
+import Step4Crew from "./wizard/Step4Crew";
+import Step5Review from "./wizard/Step5Review";
+import Step6Build from "./wizard/Step6Build";
+import Step7Done from "./wizard/Step7Done";
 
-/**
- * All content in this page are only for example, replace with your own feature implementation
- * When building pages, remember your instructions in Frontend Workflow, Frontend Best Practices, Design Guide and Common Pitfalls
- */
+const STEPS = [
+  Step0Mode,
+  Step1Stack,
+  Step2Features,
+  Step3Packages,
+  Step4Crew,
+  Step5Review,
+  Step6Build,
+  Step7Done,
+];
+
 export default function Home() {
-  // The userAuth hooks provides authentication state
-  // To implement login/logout functionality, simply call logout() or redirect to getLoginUrl()
-  let { user, loading, error, isAuthenticated, logout } = useAuth();
+  const { step } = useWizard();
+  const StepComponent = STEPS[step] ?? Step0Mode;
 
-  // If theme is switchable in App.tsx, we can implement theme toggling like this:
-  // const { theme, toggleTheme } = useTheme();
+  // Build console and Done screen have their own full-page layout
+  if (step === 6) return <Step6Build />;
+  if (step === 7) return <Step7Done />;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <main>
-        {/* Example: lucide-react for icons */}
-        <Loader2 className="animate-spin" />
-        Example Page
-        {/* Example: Streamdown for markdown rendering */}
-        <Streamdown>Any **markdown** content</Streamdown>
-        <Button variant="default">Example Button</Button>
-      </main>
-    </div>
+    <WizardLayout>
+      <StepComponent />
+    </WizardLayout>
   );
 }

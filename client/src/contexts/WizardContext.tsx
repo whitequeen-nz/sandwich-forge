@@ -1,0 +1,196 @@
+import React, { createContext, useContext, useState, useCallback } from "react";
+import {
+  defaultWizardConfig,
+  type WizardConfig,
+  type StackLayer,
+  type StubDepth,
+  type WizardMode,
+} from "@/lib/wizardData";
+
+export const WIZARD_STEPS = [
+  { id: 0, label: "Mode", labelAI: "mode_select" },
+  { id: 1, label: "Stack", labelAI: "stack_config" },
+  { id: 2, label: "Features", labelAI: "feature_flags" },
+  { id: 3, label: "Packages", labelAI: "pkg_mcp", optional: true },
+  { id: 4, label: "Crew", labelAI: "agent_crew" },
+  { id: 5, label: "Review", labelAI: "review_blueprint" },
+  { id: 6, label: "Build", labelAI: "build_exec" },
+  { id: 7, label: "Done", labelAI: "output_result" },
+] as const;
+
+export type WizardStep = (typeof WIZARD_STEPS)[number]["id"];
+
+interface WizardContextValue {
+  step: WizardStep;
+  maxReached: WizardStep;
+  config: WizardConfig;
+  activeBuildId: number | null;
+
+  goTo: (step: WizardStep) => void;
+  next: () => void;
+  back: () => void;
+
+  setMode: (mode: WizardMode) => void;
+  setStack: (layer: StackLayer, optionId: string) => void;
+  toggleFeature: (id: string) => void;
+  togglePackage: (id: string) => void;
+  toggleMcp: (id: string) => void;
+  setScanPolicy: (p: 0 | 1 | 2) => void;
+  toggleAgent: (id: string) => void;
+  setStubDepth: (d: StubDepth) => void;
+  toggleClaimedLayer: (layer: StackLayer) => void;
+  setProjectName: (name: string) => void;
+  setDefaultLocales: (locales: string[]) => void;
+  setExistingRepoUrl: (url: string) => void;
+  setActiveBuildId: (id: number | null) => void;
+  resetWizard: () => void;
+  loadConfig: (config: WizardConfig) => void;
+}
+
+const WizardContext = createContext<WizardContextValue>({} as WizardContextValue);
+
+export function WizardProvider({ children }: { children: React.ReactNode }) {
+  const [step, setStep] = useState<WizardStep>(0);
+  const [maxReached, setMaxReached] = useState<WizardStep>(0);
+  const [config, setConfig] = useState<WizardConfig>(defaultWizardConfig());
+  const [activeBuildId, setActiveBuildId] = useState<number | null>(null);
+
+  const goTo = useCallback(
+    (s: WizardStep) => {
+      if (s <= maxReached || s === step + 1) {
+        setStep(s);
+        if (s > maxReached) setMaxReached(s);
+      }
+    },
+    [maxReached, step]
+  );
+
+  const next = useCallback(() => {
+    const ns = Math.min(step + 1, 7) as WizardStep;
+    setStep(ns);
+    if (ns > maxReached) setMaxReached(ns);
+  }, [step, maxReached]);
+
+  const back = useCallback(() => {
+    setStep((s) => Math.max(s - 1, 0) as WizardStep);
+  }, []);
+
+  const setMode = useCallback((mode: WizardMode) => {
+    setConfig((c) => ({ ...c, mode }));
+  }, []);
+
+  const setStack = useCallback((layer: StackLayer, optionId: string) => {
+    setConfig((c) => ({ ...c, stack: { ...c.stack, [layer]: optionId } }));
+  }, []);
+
+  const toggleFeature = useCallback((id: string) => {
+    setConfig((c) => {
+      const next = new Set(c.features);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { ...c, features: next };
+    });
+  }, []);
+
+  const togglePackage = useCallback((id: string) => {
+    setConfig((c) => {
+      const next = new Set(c.packages);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { ...c, packages: next };
+    });
+  }, []);
+
+  const toggleMcp = useCallback((id: string) => {
+    setConfig((c) => {
+      const next = new Set(c.mcpServers);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return { ...c, mcpServers: next };
+    });
+  }, []);
+
+  const setScanPolicy = useCallback((p: 0 | 1 | 2) => {
+    setConfig((c) => ({ ...c, scanPolicy: p }));
+  }, []);
+
+  const toggleAgent = useCallback((id: string) => {
+    setConfig((c) => ({
+      ...c,
+      agents: { ...c.agents, [id]: !c.agents[id] },
+    }));
+  }, []);
+
+  const setStubDepth = useCallback((d: StubDepth) => {
+    setConfig((c) => ({ ...c, stubDepth: d }));
+  }, []);
+
+  const toggleClaimedLayer = useCallback((layer: StackLayer) => {
+    setConfig((c) => {
+      const next = new Set(c.claimedLayers);
+      if (next.has(layer)) next.delete(layer);
+      else next.add(layer);
+      return { ...c, claimedLayers: next };
+    });
+  }, []);
+
+  const setProjectName = useCallback((name: string) => {
+    setConfig((c) => ({ ...c, projectName: name }));
+  }, []);
+
+  const setDefaultLocales = useCallback((locales: string[]) => {
+    setConfig((c) => ({ ...c, defaultLocales: locales }));
+  }, []);
+
+  const setExistingRepoUrl = useCallback((url: string) => {
+    setConfig((c) => ({ ...c, existingRepoUrl: url }));
+  }, []);
+
+  const resetWizard = useCallback(() => {
+    setConfig(defaultWizardConfig());
+    setStep(0);
+    setMaxReached(0);
+    setActiveBuildId(null);
+  }, []);
+
+  const loadConfig = useCallback((cfg: WizardConfig) => {
+    setConfig(cfg);
+    setStep(5);
+    setMaxReached(5);
+  }, []);
+
+  return (
+    <WizardContext.Provider
+      value={{
+        step,
+        maxReached,
+        config,
+        activeBuildId,
+        goTo,
+        next,
+        back,
+        setMode,
+        setStack,
+        toggleFeature,
+        togglePackage,
+        toggleMcp,
+        setScanPolicy,
+        toggleAgent,
+        setStubDepth,
+        toggleClaimedLayer,
+        setProjectName,
+        setDefaultLocales,
+        setExistingRepoUrl,
+        setActiveBuildId,
+        resetWizard,
+        loadConfig,
+      }}
+    >
+      {children}
+    </WizardContext.Provider>
+  );
+}
+
+export function useWizard() {
+  return useContext(WizardContext);
+}

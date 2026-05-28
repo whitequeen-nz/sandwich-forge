@@ -1,0 +1,388 @@
+import { useWizard } from "@/contexts/WizardContext";
+import { useBilingual, BL } from "@/contexts/BilingualContext";
+import type { WizardMode, StubDepth, StackLayer } from "@/lib/wizardData";
+import { STACK } from "@/lib/wizardData";
+import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon } from "lucide-react";
+import { useState } from "react";
+
+const MODES: {
+  id: WizardMode;
+  em: string;
+  label: string;
+  labelAI: string;
+  desc: string;
+  descAI: string;
+  hot?: boolean;
+  alt?: boolean;
+}[] = [
+  {
+    id: "fresh",
+    em: "🥪",
+    label: "Fresh",
+    labelAI: "mode=greenfield",
+    desc: "Brand-new app. Pick every layer of the stack from scratch. The crew scaffolds the entire repo.",
+    descAI:
+      "GREENFIELD | FULL_SCAFFOLD | ALL_LAYERS_CONFIGURABLE | CREW_GENERATES_COMPLETE_REPO",
+    hot: true,
+  },
+  {
+    id: "frame",
+    em: "🖼️",
+    label: "Frame It",
+    labelAI: "mode=scaffold",
+    desc: "The crew builds the full foundation — wired and working — but leaves the layers you want to own as clean, typed stubs.",
+    descAI:
+      "SCAFFOLD_MODE | FOUNDATION_COMPLETE | CLAIMED_LAYERS=typed_stubs | STUB_DEPTH_CONFIGURABLE",
+    alt: true,
+  },
+  {
+    id: "existing",
+    em: "🔍",
+    label: "Existing App",
+    labelAI: "mode=brownfield",
+    desc: "Point it at a repo. The crew detects what's already there and generates only the missing pieces without touching your code.",
+    descAI:
+      "BROWNFIELD | REPO_SCAN | DETECTED_LAYERS=locked | GAP_FILL_ONLY | PRESERVES_USER_CODE",
+  },
+];
+
+const STUB_DEPTHS: { id: StubDepth; label: string; labelAI: string; det: string }[] = [
+  {
+    id: 0,
+    label: "Bare skeleton",
+    labelAI: "depth=bare",
+    det: "Empty files with correct exports and types only",
+  },
+  {
+    id: 1,
+    label: "Commented",
+    labelAI: "depth=commented",
+    det: "Skeleton + inline TODO comments explaining what to implement",
+  },
+  {
+    id: 2,
+    label: "Example-filled",
+    labelAI: "depth=example",
+    det: "Working example implementation you can build on top of",
+  },
+];
+
+// Simulated detection result for "existing" mode
+const DETECTED_LAYERS: Partial<Record<StackLayer, { detected: string; keep: boolean }>> = {
+  runtime: { detected: "Node.js 20", keep: true },
+  framework: { detected: "Next.js 14", keep: true },
+  styling: { detected: "Tailwind CSS 3", keep: true },
+  api: { detected: "REST (Express)", keep: false },
+  auth: { detected: "None", keep: false },
+  database: { detected: "PostgreSQL (raw)", keep: true },
+};
+
+export default function Step0Mode() {
+  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl } =
+    useWizard();
+  const { mode: biMode } = useBilingual();
+  const [scanning, setScanning] = useState(false);
+  const [scanned, setScanned] = useState(false);
+  const [scanLog, setScanLog] = useState<string[]>([]);
+
+  const handleModeSelect = (m: WizardMode) => {
+    setMode(m);
+    setScanned(false);
+    setScanLog([]);
+  };
+
+  const handleScan = async () => {
+    if (!config.existingRepoUrl) return;
+    setScanning(true);
+    setScanLog([]);
+    const lines = [
+      "→ Cloning repo metadata…",
+      "→ Detecting package.json…",
+      "✓ Runtime: Node.js 20 detected",
+      "✓ Framework: Next.js 14 detected",
+      "✓ Styling: Tailwind CSS 3 detected",
+      "✓ Database: PostgreSQL (raw pg) detected",
+      "⚠ Auth: none detected — gap identified",
+      "⚠ API layer: REST/Express — tRPC gap identified",
+      "✓ Scan complete — 4 layers detected, 2 gaps found",
+    ];
+    for (const line of lines) {
+      await new Promise((r) => setTimeout(r, 320));
+      setScanLog((prev) => [...prev, line]);
+    }
+    setScanning(false);
+    setScanned(true);
+  };
+
+  return (
+    <div className="animate-fade-in py-4">
+      {/* Header */}
+      <div className="mb-6">
+        <h2
+          className="text-3xl font-bold tracking-tight mb-2"
+          style={{ letterSpacing: "-0.03em" }}
+        >
+          <BL human="How do you want to start?" ai="SELECT_BUILD_MODE" />
+        </h2>
+        <p style={{ color: "var(--ink-dim)", fontSize: "14px", lineHeight: 1.6 }}>
+          <BL
+            human="Choose your starting point. The mode shapes everything downstream — stack choices, crew behaviour, and what gets generated."
+            ai="MODE_DETERMINES: stack_scope | crew_behaviour | generation_strategy | stub_handling"
+          />
+        </p>
+      </div>
+
+      {/* Mode cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+        {MODES.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => handleModeSelect(m.id)}
+            className={`entry-card text-left ${m.hot && config.mode === m.id ? "hot" : ""} ${m.alt && config.mode === m.id ? "alt" : ""} ${config.mode === m.id && !m.hot && !m.alt ? "border-[var(--ink)] shadow-lg" : ""}`}
+          >
+            {config.mode === m.id && (
+              <span
+                className="absolute top-3 right-3 text-[9px] font-bold uppercase tracking-widest rounded-full px-2 py-0.5"
+                style={{ background: "var(--ink)", color: "#fff" }}
+              >
+                {biMode === "ai" ? "selected" : "Selected"}
+              </span>
+            )}
+            <div
+              className="w-14 h-14 rounded-2xl flex items-center justify-center text-3xl mb-1"
+              style={{ background: "#fff", boxShadow: "var(--shadow-card)" }}
+            >
+              {m.em}
+            </div>
+            <div className="font-bold text-lg tracking-tight">
+              <BL human={m.label} ai={m.labelAI} />
+            </div>
+            <div
+              className="text-xs leading-relaxed"
+              style={{ color: config.mode === m.id && m.hot ? "var(--ink)" : "var(--ink-dim)" }}
+            >
+              <BL human={m.desc} ai={m.descAI} />
+            </div>
+            <div
+              className="mt-2 text-xs font-semibold flex items-center gap-1"
+              style={{ color: m.alt ? "var(--violet)" : "var(--ink)" }}
+            >
+              <BL human="Select" ai="select" /> <ArrowRightIcon size={12} />
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* Frame mode: stub depth + claimed layers */}
+      {config.mode === "frame" && (
+        <div className="animate-fade-in space-y-4">
+          <div>
+            <h3
+              className="font-bold text-base mb-1"
+              style={{ letterSpacing: "-0.01em" }}
+            >
+              <BL human="Stub depth" ai="stub_depth_config" />
+            </h3>
+            <p className="text-xs mb-3" style={{ color: "var(--ink-faint)" }}>
+              <BL
+                human="How filled-in should the layers you're keeping be?"
+                ai="STUB_FILL_LEVEL: controls_completeness_of_claimed_layer_stubs"
+              />
+            </p>
+            <div className="grid grid-cols-3 gap-2">
+              {STUB_DEPTHS.map((d) => (
+                <button
+                  key={d.id}
+                  onClick={() => setStubDepth(d.id)}
+                  className={`depth-opt text-left ${config.stubDepth === d.id ? "sel" : ""}`}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <span
+                      className="w-4 h-4 rounded-full border-2 flex-none transition-all"
+                      style={{
+                        borderColor:
+                          config.stubDepth === d.id ? "var(--ink)" : "var(--line)",
+                        background:
+                          config.stubDepth === d.id ? "var(--ink)" : "transparent",
+                        boxShadow:
+                          config.stubDepth === d.id
+                            ? "inset 0 0 0 3px var(--acid)"
+                            : "none",
+                      }}
+                    />
+                    <span className="font-bold text-xs">
+                      <BL human={d.label} ai={d.labelAI} />
+                    </span>
+                  </div>
+                  <p className="text-xs" style={{ color: "var(--ink-faint)", lineHeight: 1.4 }}>
+                    {d.det}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="font-bold text-base mb-1">
+              <BL human="Claim layers" ai="claimed_layers" />
+            </h3>
+            <p className="text-xs mb-3" style={{ color: "var(--ink-faint)" }}>
+              <BL
+                human="Toggle the layers you want to own. The crew will leave those as stubs."
+                ai="CLAIMED_LAYERS=skipped_by_crew | left_as_stubs_at_selected_depth"
+              />
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {(Object.keys(STACK) as StackLayer[]).map((layer) => {
+                const claimed = config.claimedLayers.has(layer);
+                return (
+                  <button
+                    key={layer}
+                    onClick={() => toggleClaimedLayer(layer)}
+                    className={`pill cursor-pointer transition-all ${claimed ? "border-[var(--ink)] bg-[var(--acid)] text-[var(--ink)]" : ""}`}
+                  >
+                    {biMode === "ai" ? STACK[layer].labelAI : STACK[layer].label}
+                    {claimed && " ✓"}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Existing mode: repo URL + scan */}
+      {config.mode === "existing" && (
+        <div className="animate-fade-in space-y-4">
+          <div>
+            <h3 className="font-bold text-base mb-2">
+              <BL human="Repository URL" ai="repo_url_input" />
+            </h3>
+            <div className="flex gap-2">
+              <input
+                type="url"
+                className="input-field flex-1"
+                placeholder={
+                  biMode === "ai" ? "https://github.com/org/repo" : "https://github.com/org/repo"
+                }
+                value={config.existingRepoUrl}
+                onChange={(e) => setExistingRepoUrl(e.target.value)}
+              />
+              <button
+                onClick={handleScan}
+                disabled={scanning || !config.existingRepoUrl}
+                className="btn-primary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <ScanIcon size={14} />
+                <BL human={scanning ? "Scanning…" : "Scan"} ai={scanning ? "scanning" : "scan"} />
+              </button>
+            </div>
+            <p className="text-xs mt-2" style={{ color: "var(--ink-faint)" }}>
+              <BL
+                human="The crew will detect your stack and only generate what's missing."
+                ai="SCAN_DETECTS: runtime|framework|styling|api|auth|db | GENERATES: gaps_only"
+              />
+            </p>
+          </div>
+
+          {/* Scan console */}
+          {(scanning || scanned) && (
+            <div className="terminal animate-fade-in">
+              {scanLog.map((line, i) => (
+                <div
+                  key={i}
+                  className={
+                    line.startsWith("✓")
+                      ? "log-success"
+                      : line.startsWith("⚠")
+                        ? "log-qa"
+                        : "log-orchestrator"
+                  }
+                >
+                  {line}
+                </div>
+              ))}
+              {scanning && (
+                <span className="cursor-blink" style={{ color: "var(--acid)" }}>
+                  ▌
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Reconcile panel */}
+          {scanned && (
+            <div className="animate-fade-in space-y-2">
+              <h3 className="font-bold text-sm flex items-center gap-2">
+                <FrameIcon size={14} />
+                <BL human="Detected layers" ai="detected_layers_reconcile" />
+              </h3>
+              {(Object.keys(DETECTED_LAYERS) as StackLayer[]).map((layer) => {
+                const det = DETECTED_LAYERS[layer]!;
+                return (
+                  <div
+                    key={layer}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${det.keep ? "border border-[rgba(0,180,115,0.3)] bg-[rgba(0,180,115,0.05)]" : "border border-[rgba(255,107,91,0.35)] bg-[rgba(255,107,91,0.05)]"}`}
+                  >
+                    <span
+                      className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold flex-none"
+                      style={{
+                        background: det.keep ? "var(--success)" : "var(--coral)",
+                        color: "#fff",
+                      }}
+                    >
+                      {det.keep ? "✓" : "!"}
+                    </span>
+                    <span className="font-semibold min-w-24 text-xs">
+                      {biMode === "ai" ? STACK[layer].labelAI : STACK[layer].label}
+                    </span>
+                    <span className="flex-1 text-xs" style={{ color: "var(--ink-dim)" }}>
+                      {det.detected}
+                    </span>
+                    <span
+                      className="text-[10px] font-bold rounded-full px-2 py-0.5"
+                      style={
+                        det.keep
+                          ? {
+                              background: "#fff",
+                              border: "1px solid rgba(0,180,115,0.4)",
+                              color: "var(--teal-dark)",
+                            }
+                          : {
+                              background: "var(--ink)",
+                              color: "#fff",
+                            }
+                      }
+                    >
+                      {det.keep
+                        ? biMode === "ai"
+                          ? "keep"
+                          : "Keep"
+                        : biMode === "ai"
+                          ? "gap"
+                          : "Gap — fill"}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* CTA */}
+      <div className="mt-8 flex items-center justify-between">
+        <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
+          <BL
+            human="You can jump back to any completed step at any time."
+            ai="NAVIGATION: back_to_any_completed_step_allowed"
+          />
+        </p>
+        <button onClick={next} className="btn-yellow flex items-center gap-2">
+          <SparklesIcon size={14} />
+          <BL human="Configure stack" ai="next→stack_config" />
+        </button>
+      </div>
+    </div>
+  );
+}

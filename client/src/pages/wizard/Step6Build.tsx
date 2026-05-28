@@ -1,0 +1,428 @@
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useWizard } from "@/contexts/WizardContext";
+import { useBilingual, BL } from "@/contexts/BilingualContext";
+import { trpc } from "@/lib/trpc";
+import { BUILD_STAGES } from "@/lib/wizardData";
+import BilingualToggle from "@/components/BilingualToggle";
+import {
+  CheckIcon,
+  ClockIcon,
+  AlertTriangleIcon,
+  UserCheckIcon,
+  XCircleIcon,
+  PlayIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+
+type BuildStatus =
+  | "queued"
+  | "planning"
+  | "scaffolding"
+  | "securing"
+  | "backend"
+  | "frontend"
+  | "verifying"
+  | "human-gate"
+  | "finalizing"
+  | "done"
+  | "failed";
+
+interface LogEntry {
+  id: number;
+  agent: string;
+  stage: string;
+  level: string;
+  messageHuman: string;
+  messageAI: string | null;
+  createdAt: Date;
+}
+
+const AGENT_COLORS: Record<string, string> = {
+  architect: "#ffd02f",
+  security: "#ff9999",
+  backend: "#0fbcb0",
+  frontend: "#c9b8ff",
+  qa: "#ffb454",
+  orchestrator: "#a5a8b5",
+  system: "#6b6f7e",
+};
+
+const AGENT_LABELS: Record<string, { human: string; ai: string }> = {
+  architect: { human: "Architect", ai: "agent_architect" },
+  security: { human: "Security", ai: "agent_security" },
+  backend: { human: "Backend Eng", ai: "agent_backend" },
+  frontend: { human: "Frontend Eng", ai: "agent_frontend" },
+  qa: { human: "QA / Reviewer", ai: "agent_qa" },
+  orchestrator: { human: "Orchestrator", ai: "orchestrator" },
+  system: { human: "System", ai: "system" },
+};
+
+const STATUS_TO_STAGE_IDX: Record<BuildStatus, number> = {
+  queued: -1,
+  planning: 0,
+  scaffolding: 1,
+  securing: 2,
+  backend: 3,
+  frontend: 4,
+  verifying: 5,
+  "human-gate": 6,
+  finalizing: 7,
+  done: 7,
+  failed: -1,
+};
+
+function stageProgress(status: BuildStatus): number {
+  if (status === "done") return 100;
+  if (status === "failed") return 0;
+  const idx = STATUS_TO_STAGE_IDX[status];
+  if (idx < 0) return 0;
+  return Math.round(((idx + 1) / BUILD_STAGES.length) * 100);
+}
+
+export default function Step6Build() {
+  const { activeBuildId, next, config } = useWizard();
+  const { mode: biMode } = useBilingual();
+  const [logs, setLogs] = useState<LogEntry[]>([]);
+  const [buildStatus, setBuildStatus] = useState<BuildStatus>("queued");
+  const [hitlReason, setHitlReason] = useState<string>("");
+  const [rejectReason, setRejectReason] = useState("");
+  const [showRejectInput, setShowRejectInput] = useState(false);
+  const terminalRef = useRef<HTMLDivElement>(null);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const statusQuery = trpc.forge.status.useQuery(
+    { buildId: activeBuildId ?? 0 },
+    {
+      enabled: !!activeBuildId,
+      refetchInterval: buildStatus === "done" || buildStatus === "failed" ? false : 1500,
+    }
+  );
+
+  const approveHITL = trpc.forge.approveHITL.useMutation({
+    onSuccess: () => {
+      toast.success("Build approved — resuming…");
+      setBuildStatus("finalizing");
+    },
+    onError: (e) => toast.error(`Approval failed: ${e.message}`),
+  });
+
+  const rejectHITL = trpc.forge.rejectHITL.useMutation({
+    onSuccess: () => {
+      toast.error("Build rejected");
+      setBuildStatus("failed");
+    },
+    onError: (e) => toast.error(`Rejection failed: ${e.message}`),
+  });
+
+  // Sync state from query
+  useEffect(() => {
+    if (!statusQuery.data) return;
+    const { build, logs: newLogs } = statusQuery.data;
+    setBuildStatus(build.status as BuildStatus);
+    setLogs(newLogs as LogEntry[]);
+
+    // Extract HITL reason from logs
+    const hitlLog = newLogs.find((l) => l.level === "hitl" && l.stage === "human-gate");
+    if (hitlLog) setHitlReason(hitlLog.messageHuman);
+
+    // Auto-advance to done screen
+    if (build.status === "done") {
+      setTimeout(() => next(), 2000);
+    }
+  }, [statusQuery.data, next]);
+
+  // Auto-scroll terminal
+  useEffect(() => {
+    if (terminalRef.current) {
+      terminalRef.current.scrollTop = terminalRef.current.scrollHeight;
+    }
+  }, [logs]);
+
+  const progress = stageProgress(buildStatus);
+  const currentStageIdx = STATUS_TO_STAGE_IDX[buildStatus] ?? -1;
+
+  const getLogClass = (log: LogEntry) => {
+    if (log.level === "error") return "log-error";
+    if (log.level === "success") return "log-success";
+    if (log.level === "hitl") return "log-hitl";
+    if (log.level === "warn") return "log-qa";
+    return `log-${log.agent}`;
+  };
+
+  const formatTime = (date: Date) => {
+    const d = new Date(date);
+    return d.toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  };
+
+  return (
+    <div className="min-h-screen pb-32 animate-fade-in">
+      {/* Header */}
+      <header
+        className="sticky top-0 z-30 flex items-center justify-between px-4 py-3"
+        style={{ background: "linear-gradient(180deg, var(--bg) 65%, transparent)" }}
+      >
+        <div className="flex items-center gap-2.5">
+          <div
+            className="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-lg"
+            style={{ background: "var(--acid)", color: "var(--ink)", boxShadow: "var(--shadow-acid)" }}
+          >
+            S
+          </div>
+          <div>
+            <div className="font-bold text-base tracking-tight">
+              <BL human="Sandwich" ai="sandwich_forge" />
+            </div>
+            <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
+              <BL human="Building…" ai="STATUS=building" />
+            </div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className="pill text-xs"
+            style={{ fontFamily: "DM Mono, monospace", color: AGENT_COLORS[BUILD_STAGES[Math.max(0, currentStageIdx)]?.agent ?? "orchestrator"] }}
+          >
+            {biMode === "ai"
+              ? BUILD_STAGES[Math.max(0, currentStageIdx)]?.labelAI ?? "queued"
+              : BUILD_STAGES[Math.max(0, currentStageIdx)]?.label ?? "Queued"}
+          </span>
+        </div>
+      </header>
+
+      <div className="max-w-3xl mx-auto px-4">
+        {/* Stage pipeline */}
+        <div className="mb-4 overflow-x-auto scrollbar-none">
+          <div className="flex gap-1.5 min-w-max pb-1">
+            {BUILD_STAGES.map((stage, i) => {
+              const isDone = i < currentStageIdx;
+              const isActive = i === currentStageIdx;
+              const isHITL = stage.id === "human-gate";
+
+              return (
+                <div
+                  key={stage.id}
+                  className={`step-pill ${isActive ? "active" : ""} ${isDone ? "done" : ""} ${isHITL && buildStatus === "human-gate" ? "pulse-acid" : ""}`}
+                  style={
+                    isActive
+                      ? { borderColor: AGENT_COLORS[stage.agent], color: AGENT_COLORS[stage.agent] }
+                      : {}
+                  }
+                >
+                  <span className="dot">
+                    {isDone ? (
+                      <CheckIcon size={9} strokeWidth={3} />
+                    ) : isActive ? (
+                      buildStatus === "human-gate" && isHITL ? (
+                        <ClockIcon size={9} />
+                      ) : (
+                        <span className="cursor-blink" style={{ fontSize: "9px" }}>▌</span>
+                      )
+                    ) : (
+                      <span style={{ fontSize: "9px" }}>{i + 1}</span>
+                    )}
+                  </span>
+                  <span>{biMode === "ai" ? stage.labelAI : stage.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Progress bar */}
+        <div className="mb-4">
+          <div className="tally-bar">
+            <span className="tally-label">
+              <BL human="Build" ai="build_progress" />
+            </span>
+            <div className="progress-track flex-1">
+              <div
+                className="progress-fill transition-all duration-700"
+                style={{
+                  width: `${progress}%`,
+                  background:
+                    buildStatus === "failed"
+                      ? "var(--coral)"
+                      : buildStatus === "human-gate"
+                        ? "var(--amber)"
+                        : "var(--acid)",
+                }}
+              />
+            </div>
+            <span
+              className="tally-pct"
+              style={{ fontFamily: "DM Mono, monospace" }}
+            >
+              {progress}%
+            </span>
+          </div>
+        </div>
+
+        {/* HITL Gate panel */}
+        {buildStatus === "human-gate" && (
+          <div
+            className="rounded-2xl p-5 mb-4 animate-slide-up"
+            style={{
+              background: "var(--acid)",
+              border: "2px solid var(--ink)",
+              boxShadow: "var(--shadow-acid)",
+            }}
+          >
+            <div className="flex items-start gap-3 mb-4">
+              <ClockIcon size={20} className="flex-none mt-0.5" />
+              <div>
+                <div className="font-bold text-lg mb-1">
+                  <BL human="⏸ Human Gate — Your approval is needed" ai="HITL_GATE | STATUS=waiting_for_human_approval" />
+                </div>
+                <p className="text-sm leading-relaxed">
+                  {hitlReason || (
+                    <BL
+                      human="The QA agent has flagged auth or billing paths that require human sign-off before the build can proceed."
+                      ai="QA_FLAGGED: auth_billing_paths | REQUIRES=human_approval | BUILD_PAUSED"
+                    />
+                  )}
+                </p>
+              </div>
+            </div>
+
+            {!showRejectInput ? (
+              <div className="flex gap-2">
+                <button
+                  onClick={() => approveHITL.mutate({ buildId: activeBuildId! })}
+                  disabled={approveHITL.isPending}
+                  className="btn-primary flex items-center gap-2 flex-1 justify-center disabled:opacity-60"
+                >
+                  <UserCheckIcon size={16} />
+                  <BL human="Approve & Continue" ai="APPROVE | action=resume_build" />
+                </button>
+                <button
+                  onClick={() => setShowRejectInput(true)}
+                  className="btn-secondary flex items-center gap-2"
+                >
+                  <XCircleIcon size={16} />
+                  <BL human="Reject" ai="REJECT" />
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  className="input-field"
+                  placeholder={biMode === "ai" ? "rejection_reason" : "Reason for rejection…"}
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => rejectHITL.mutate({ buildId: activeBuildId!, reason: rejectReason })}
+                    disabled={rejectHITL.isPending}
+                    className="btn-primary flex items-center gap-2 disabled:opacity-60"
+                    style={{ background: "var(--coral-dark)" }}
+                  >
+                    <XCircleIcon size={14} />
+                    <BL human="Confirm Reject" ai="CONFIRM_REJECT" />
+                  </button>
+                  <button onClick={() => setShowRejectInput(false)} className="btn-secondary">
+                    <BL human="Cancel" ai="cancel" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Failed panel */}
+        {buildStatus === "failed" && (
+          <div
+            className="rounded-2xl p-5 mb-4 animate-slide-up"
+            style={{ background: "rgba(255,107,91,0.1)", border: "1px solid rgba(255,107,91,0.4)" }}
+          >
+            <div className="flex items-center gap-2 font-bold text-base mb-1" style={{ color: "var(--coral-dark)" }}>
+              <AlertTriangleIcon size={16} />
+              <BL human="Build failed" ai="BUILD_STATUS=failed" />
+            </div>
+            <p className="text-sm" style={{ color: "var(--ink-dim)" }}>
+              <BL
+                human="Check the log for details. You can go back and adjust your config, then try again."
+                ai="SEE_LOG_FOR_DETAILS | ACTION=adjust_config_and_retry"
+              />
+            </p>
+          </div>
+        )}
+
+        {/* Terminal */}
+        <div
+          ref={terminalRef}
+          className="terminal mb-4"
+          style={{ maxHeight: "460px", minHeight: "200px" }}
+        >
+          {logs.length === 0 && (
+            <div className="log-orchestrator">
+              <span className="cursor-blink">▌</span>{" "}
+              <BL human="Waiting for agents…" ai="STATUS=waiting_for_agents" />
+            </div>
+          )}
+          {logs.map((log) => (
+            <div key={log.id} className={`${getLogClass(log)} flex gap-2`}>
+              <span style={{ color: "var(--ink-faint)", flexShrink: 0, fontSize: "10px" }}>
+                {formatTime(log.createdAt)}
+              </span>
+              <span
+                style={{
+                  color: AGENT_COLORS[log.agent] ?? "var(--ink-faint)",
+                  flexShrink: 0,
+                  fontSize: "10px",
+                  fontWeight: 600,
+                }}
+              >
+                [{biMode === "ai"
+                  ? (AGENT_LABELS[log.agent]?.ai ?? log.agent)
+                  : (AGENT_LABELS[log.agent]?.human ?? log.agent)}]
+              </span>
+              <span>
+                {biMode === "ai" ? (log.messageAI ?? log.messageHuman) : log.messageHuman}
+              </span>
+            </div>
+          ))}
+          {buildStatus !== "done" && buildStatus !== "failed" && buildStatus !== "human-gate" && (
+            <div className="log-orchestrator mt-1">
+              <span className="cursor-blink">▌</span>
+            </div>
+          )}
+          {buildStatus === "done" && (
+            <div className="log-success mt-2 font-bold">
+              🥪{" "}
+              <BL
+                human={`Build complete — ${config.projectName} is ready! Redirecting…`}
+                ai={`BUILD_DONE | project=${config.projectName} | redirecting_to_output`}
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Agent activity legend */}
+        <div className="flex flex-wrap gap-2 mb-4">
+          {Object.entries(AGENT_LABELS).map(([id, labels]) => (
+            <div
+              key={id}
+              className="flex items-center gap-1.5 text-xs rounded-full px-2.5 py-1"
+              style={{
+                border: `1px solid ${AGENT_COLORS[id]}44`,
+                background: `${AGENT_COLORS[id]}11`,
+                color: AGENT_COLORS[id],
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{ background: AGENT_COLORS[id] }}
+              />
+              {biMode === "ai" ? labels.ai : labels.human}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Bilingual toggle */}
+      <BilingualToggle />
+    </div>
+  );
+}
