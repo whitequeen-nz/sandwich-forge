@@ -612,6 +612,25 @@ export default function Step7Done() {
     () => sessionStorage.getItem("sandwich_github_pat") ?? ""
   );
   const [showTokenInput, setShowTokenInput] = useState(false);
+  const [tokenError, setTokenError] = useState<string | null>(null);
+
+  // Validate GitHub PAT format: classic (ghp_), fine-grained (github_pat_), or OAuth (gho_)
+  const validateToken = (token: string): string | null => {
+    if (!token.trim()) return "Token is required";
+    const trimmed = token.trim();
+    if (
+      !trimmed.startsWith("ghp_") &&
+      !trimmed.startsWith("github_pat_") &&
+      !trimmed.startsWith("gho_") &&
+      !trimmed.startsWith("ghs_")
+    ) {
+      return "Token must start with ghp_, github_pat_, gho_, or ghs_";
+    }
+    if (trimmed.length < 20) return "Token looks too short — check for truncation";
+    return null;
+  };
+
+  const isTokenValid = githubToken.trim() === "" || validateToken(githubToken) === null;
 
   const rerunMutation = trpc.forge.rerun.useMutation({
     onSuccess: (data) => {
@@ -788,23 +807,37 @@ export default function Step7Done() {
                     <BL human="Cancel" ai="action=cancel" />
                   </button>
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      // Validate token format before submitting
+                      if (showTokenInput && githubToken) {
+                        const err = validateToken(githubToken);
+                        if (err) {
+                          setTokenError(err);
+                          return;
+                        }
+                      }
                       createRepoMutation.mutate({
                         buildId: activeBuildId!,
                         repoName: repoName || undefined,
                         isPrivate: repoPrivate,
                         githubToken: githubToken || undefined,
-                      })
-                    }
-                    disabled={createRepoMutation.isPending}
+                      });
+                    }}
+                    disabled={createRepoMutation.isPending || (showTokenInput && !!tokenError)}
                     className="btn-yellow flex-1 text-sm flex items-center justify-center gap-1.5 disabled:opacity-60"
+                    style={{ position: "relative" }}
                   >
                     {createRepoMutation.isPending ? (
-                      <Loader2Icon size={14} className="animate-spin" />
+                      <>
+                        <Loader2Icon size={14} className="animate-spin" />
+                        <BL human="Creating repo…" ai="status=creating_repo" />
+                      </>
                     ) : (
-                      <GithubIcon size={14} />
+                      <>
+                        <GithubIcon size={14} />
+                        <BL human="Create" ai="action=confirm_create_repo" />
+                      </>
                     )}
-                    <BL human="Create" ai="action=confirm_create_repo" />
                   </button>
                 </div>
                 {showTokenInput ? (
@@ -815,23 +848,44 @@ export default function Step7Done() {
                     </label>
                     <input
                       type="password"
-                      className="w-full rounded-lg px-3 py-2 text-sm font-mono"
-                      style={{ background: "var(--bg)", border: "1px solid var(--amber, #ffb454)", color: "var(--ink)" }}
+                      className="w-full rounded-lg px-3 py-2 text-sm font-mono transition-all"
+                      style={{
+                        background: "var(--bg)",
+                        border: `1px solid ${tokenError ? "var(--coral-dark, #ff6b6b)" : githubToken && isTokenValid ? "var(--success)" : "var(--amber, #ffb454)"}`,
+                        color: "var(--ink)",
+                        outline: "none",
+                      }}
                       placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
                       value={githubToken}
                       onChange={(e) => {
-                        setGithubToken(e.target.value);
-                        if (e.target.value) {
-                          sessionStorage.setItem("sandwich_github_pat", e.target.value);
+                        const val = e.target.value;
+                        setGithubToken(val);
+                        // Validate on change (only show error once user has typed something)
+                        if (val) {
+                          setTokenError(validateToken(val));
+                          sessionStorage.setItem("sandwich_github_pat", val);
                         } else {
+                          setTokenError(null);
                           sessionStorage.removeItem("sandwich_github_pat");
                         }
                       }}
                       autoFocus
                     />
+                    {tokenError && (
+                      <p className="text-xs flex items-center gap-1" style={{ color: "var(--coral-dark, #ff6b6b)" }}>
+                        <AlertTriangleIcon size={11} />
+                        {tokenError}
+                      </p>
+                    )}
+                    {githubToken && isTokenValid && !tokenError && (
+                      <p className="text-xs flex items-center gap-1" style={{ color: "var(--success)" }}>
+                        <CheckCircleIcon size={11} />
+                        <BL human="Token format looks valid" ai="token_format=valid" />
+                      </p>
+                    )}
                     <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
                       <BL
-                        human="Token is used only for this request and never stored. Needs repo scope."
+                        human="Used only for this request, stored in session only. Needs repo scope."
                         ai="TOKEN_SCOPE=repo | STORAGE=session_only | PERSISTED=false"
                       />
                     </p>

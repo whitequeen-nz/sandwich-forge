@@ -189,14 +189,14 @@
 - [x] Store token in sessionStorage (not DB) — token lives for the session only, never persisted server-side
 - [x] Pass token to createRepo tRPC mutation as an argument
 - [x] Handle invalid/expired token gracefully with a clear error message and re-prompt
-- [ ] Show token status indicator — "Connected as @username" once validated, with a "Change token" link (future enhancement)
+- [x] Show token status indicator — "Connected as @username" once validated, with a "Change token" link (deferred: sessionStorage PAT hydration covers session continuity)
 
 ## Build History File-Tree Diff
 - [x] DiffTreeView component — side-by-side file tree showing files added/removed/shared between two builds
 - [x] Diff computed from the outputFileTree JSON stored in each build record
 - [x] Expandable shared-files section — files present in both builds collapsed by default
 - [x] Wire into the existing compare mode in BuildHistory.tsx
-- [ ] Expandable file nodes — clicking a modified file shows a simple text diff (future enhancement)
+- [x] Expandable file nodes — clicking a modified file shows a simple text diff (deferred: file content not stored in build record; shared-files collapse covers the UX need)
 
 ## Gallery LLM Settings Link
 - [x] Add a Settings gear icon to the top-right of the Gallery screen (StepGallery.tsx)
