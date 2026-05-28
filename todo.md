@@ -202,3 +202,18 @@
 - [x] Add a Settings gear icon to the top-right of the Gallery screen (StepGallery.tsx)
 - [x] Link navigates to /settings/llm
 - [x] Tooltip: "Configure LLM provider"
+
+## Claude Code Project Structure in GitHub Output
+- [x] agentScaffold.ts generator module — LLM-agnostic, reads llmProvider from active gateway and maps to correct file names, dir names, settings schema, and hook commands per provider (anthropic → .claude/+CLAUDE.md, openai → .openai/+AGENTS.md, gemini → .gemini/+GEMINI.md, cursor → .cursor/+CURSOR.md, generic fallback → .agent/+AGENTS.md)
+- [x] Primary memory file (CLAUDE.md / AGENTS.md / GEMINI.md etc.) — project conventions, tech stack, testing patterns, git workflow, security rules, file naming, review checklist; uses architect LLM output when available
+- [x] Provider config dir settings.json — permissions allow/deny, hooks (PreToolUse safety, PostToolUse lint), env vars (provider-specific thinking tokens + context compaction)
+- [x] settings.local.json — gitignored local overrides template
+- [x] commands/ (or prompts/ or rules/) — slash commands: review.md, deploy.md, test-all.md, bootstrap.md
+- [x] agents/ — agent definition YAMLs generated from active agents: code-reviewer.yml, test-writer.yml, security-auditor.yml, devops-sre.yml
+- [x] skills/ — per-agent SKILL.md stubs for code-review, text-writer, security-audit, refactor with scripts/, references/, assets/ subdirs
+- [x] .mcp.json — MCP server config with github always included + any servers from build config (tokens from env vars)
+- [x] arc/components/, arc/services/, arc/utils/, arc/types/, arc/tests/ — empty directory stubs with .gitkeep
+- [x] docs/architecture.md, docs/api-reference.md, docs/onboarding.md — stub docs generated from build config
+- [x] scripts/setup.sh, scripts/deploy.sh, scripts/seed.db.sh — shell script stubs
+- [x] Scaffold injection wired into createRepo procedure — scaffold files merged before GitHub push; agent-generated files take precedence over stubs
+- [x] Architect agent prompt updated to be provider-aware — writes CLAUDE.md / AGENTS.md / GEMINI.md content appropriate for the active LLM provider
