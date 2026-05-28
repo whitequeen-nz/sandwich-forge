@@ -119,6 +119,8 @@ export default function BiambientPeach({ children }: Props) {
           window.PeachyWeb?.log("system", "policy_changed", p, {});
         },
       });
+      // Log session start per integration guide
+      window.PeachyWeb.log("system", "session_start", { app: "sandwich", v: "1.0" }, {});
       mounted.current = true;
     }
 
