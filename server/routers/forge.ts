@@ -18,7 +18,7 @@ import {
 import { getDb } from "../db";
 import { builds, buildLogs } from "../../drizzle/schema";
 import type { TrpcContext } from "../_core/context";
-import { generateAgentScaffold } from "../agentScaffold";
+import { generateAgentScaffold, generateEnvExample } from "../agentScaffold";
 
 // ── Zod schemas ───────────────────────────────────────────────────────────────
 const CompatibilitySchema = z.object({
@@ -823,7 +823,7 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       if (files.length > 6) {
         await log("backend", "backend", "info", `…and ${files.length - 6} more backend files`, `TOTAL_FILES=${files.length}`);
       }
-      await log("backend", "backend", "success", backendOutput.summary as string, backendOutput.summaryAI as string);
+      await log("backend", "backend", "success", backendOutput.summary as string, backendOutput.summaryAI as string, { output: backendOutput });
     }
 
     // ── STAGE 5: Frontend ──────────────────────────────────────────────────
@@ -1405,10 +1405,52 @@ export const forgeRouter = router({
       });
 
       // Merge scaffold files — agent-generated files take precedence over scaffold stubs
+      // Special case: .gitignore must always include the required env entries, even if one already exists
+      const scaffoldGitignore = scaffoldFiles.find((f) => f.path === ".gitignore");
       for (const scaffoldFile of scaffoldFiles) {
+        if (scaffoldFile.path === ".gitignore") continue; // handled separately below
         if (!files.some((f) => f.path === scaffoldFile.path)) {
           files.push(scaffoldFile);
         }
+      }
+      if (scaffoldGitignore) {
+        const existingGitignoreIdx = files.findIndex((f) => f.path === ".gitignore");
+        if (existingGitignoreIdx === -1) {
+          // No .gitignore yet — add the scaffold one
+          files.push(scaffoldGitignore);
+        } else {
+          // Merge: append any scaffold lines not already present in the existing .gitignore
+          const existing = files[existingGitignoreIdx].content;
+          const requiredLines = [".env", ".env.local", ".env.*.local", "*.local.json",
+            `${scaffoldFiles.find((f) => f.path.endsWith("settings.local.json"))?.path ?? ".agent/settings.local.json"}`];
+          const missing = requiredLines.filter((line) => !existing.includes(line));
+          if (missing.length > 0) {
+            files[existingGitignoreIdx] = {
+              path: ".gitignore",
+              content: existing.trimEnd() + "\n\n# Sandwich scaffold additions\n" + missing.join("\n") + "\n",
+            };
+          }
+        }
+      }
+
+      // ── Generate .env.example from backend envVars + scaffold defaults ─────────────
+      if (!files.some((f) => f.path === ".env.example")) {
+        // Retrieve backend agent envVars from the success log metadata
+        const beLog = logs.find((l) => l.agent === "backend" && l.level === "success");
+        const beMeta = (beLog?.metadata as Record<string, unknown>) ?? {};
+        const beOutput = (beMeta.output as Record<string, unknown>) ?? {};
+        const backendEnvVars = (beOutput.envVars as string[]) ?? [];
+
+        const envExampleContent = generateEnvExample({
+          projectName: build.projectName,
+          providerKey: activeProviderKey,
+          providerName: activeProviderName,
+          backendEnvVars,
+          mcpServers: config.mcpServers ?? [],
+          stack: (config.stack as Record<string, string>) ?? {},
+        });
+
+        files.push({ path: ".env.example", content: envExampleContent });
       }
 
       const result = await createRepoWithFiles(repoName, description, files, input.isPrivate, input.githubToken, input.repoOwner);

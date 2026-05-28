@@ -217,3 +217,10 @@
 - [x] scripts/setup.sh, scripts/deploy.sh, scripts/seed.db.sh — shell script stubs
 - [x] Scaffold injection wired into createRepo procedure — scaffold files merged before GitHub push; agent-generated files take precedence over stubs
 - [x] Architect agent prompt updated to be provider-aware — writes CLAUDE.md / AGENTS.md / GEMINI.md content appropriate for the active LLM provider
+
+## .env.example Auto-Generation
+- [x] Collect envVars from backend agent output (format: "ENV_VAR_NAME=description") — stored in backend success log metadata
+- [x] Merge with known scaffold env vars (GITHUB_TOKEN, DATABASE_URL, etc.) and provider-specific vars
+- [x] Generate well-commented .env.example with sections: App, Database, Auth, LLM Provider, MCP Servers, GitHub, Project-specific
+- [x] Inject .env.example into repo push (generated after scaffold merge, before GitHub push)
+- [x] .env and .env.local excluded in .gitignore; .env.example is NOT ignored (committed as template)
