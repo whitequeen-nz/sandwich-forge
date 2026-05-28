@@ -274,7 +274,7 @@ export default function BuildHistory() {
     onError: (e) => toast.error(`Re-run failed: ${e.message}`),
   });
 
-  const builds = (historyQuery.data?.builds ?? []) as Build[];
+  const builds = (historyQuery.data ?? []) as Build[];
 
   const toggleSelect = (id: number) => {
     setSelected((prev) => {

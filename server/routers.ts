@@ -3,6 +3,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router } from "./_core/trpc";
 import { forgeRouter } from "./routers/forge";
+import { recipesRouter } from "./routers/recipes";
 
 export const appRouter = router({
   system: systemRouter,
@@ -17,6 +18,7 @@ export const appRouter = router({
     }),
   }),
   forge: forgeRouter,
+  recipes: recipesRouter,
 });
 
 export type AppRouter = typeof appRouter;

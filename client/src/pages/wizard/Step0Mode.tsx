@@ -2,7 +2,7 @@ import { useWizard } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import type { WizardMode, StubDepth, StackLayer } from "@/lib/wizardData";
 import { STACK } from "@/lib/wizardData";
-import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon } from "lucide-react";
+import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon, ChevronDownIcon, ChevronUpIcon, CpuIcon } from "lucide-react";
 import { useState } from "react";
 
 const MODES: {
@@ -78,8 +78,9 @@ const DETECTED_LAYERS: Partial<Record<StackLayer, { detected: string; keep: bool
 };
 
 export default function Step0Mode() {
-  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl } =
+  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl, setCompatibility } =
     useWizard();
+  const [showCompat, setShowCompat] = useState(false);
   const { mode: biMode } = useBilingual();
   const [scanning, setScanning] = useState(false);
   const [scanned, setScanned] = useState(false);
@@ -369,6 +370,131 @@ export default function Step0Mode() {
           )}
         </div>
       )}
+
+      {/* Compatibility constraints expander */}
+      <div className="mt-6">
+        <button
+          onClick={() => setShowCompat((v) => !v)}
+          className="w-full flex items-center justify-between rounded-2xl px-4 py-3 transition-all"
+          style={{
+            background: showCompat ? "var(--panel)" : "var(--panel-2)",
+            border: "1px solid var(--line)",
+          }}
+        >
+          <div className="flex items-center gap-2">
+            <CpuIcon size={14} style={{ color: "var(--acid)" }} />
+            <span className="text-sm font-semibold">
+              <BL human="Compatibility constraints" ai="COMPAT_CONSTRAINTS" />
+            </span>
+            {config.compatibility.legacyMode && (
+              <span
+                className="text-[9px] font-bold uppercase rounded-full px-2 py-0.5"
+                style={{ background: "var(--coral)", color: "#fff" }}
+              >
+                <BL human="Legacy mode" ai="legacy=true" />
+              </span>
+            )}
+          </div>
+          {showCompat ? <ChevronUpIcon size={14} /> : <ChevronDownIcon size={14} />}
+        </button>
+
+        {showCompat && (
+          <div
+            className="rounded-b-2xl px-4 pb-4 pt-3 space-y-3"
+            style={{ background: "var(--panel)", border: "1px solid var(--line)", borderTop: "none" }}
+          >
+            <p className="text-xs" style={{ color: "var(--ink-dim)" }}>
+              <BL
+                human="Agents will read these constraints and flex package versions, APIs, and runtime choices to match. Leave blank to use latest stable."
+                ai="VERSION_FLEX: agents_adjust_pkg_versions+apis+runtime | blank=use_latest_stable"
+              />
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+              {([
+                { key: "nodeVersion" as const, label: "Min Node.js", labelAI: "min_node", placeholder: "e.g. 18" },
+                { key: "browserTarget" as const, label: "Browser target", labelAI: "browser_target", placeholder: "e.g. Chrome 90" },
+                { key: "iosVersion" as const, label: "Min iOS", labelAI: "min_ios", placeholder: "e.g. 15" },
+                { key: "androidVersion" as const, label: "Min Android API", labelAI: "min_android", placeholder: "e.g. 29" },
+              ] as const).map(({ key, label, labelAI, placeholder }) => (
+                <div key={key}>
+                  <label className="text-[10px] font-semibold block mb-1" style={{ color: "var(--ink-dim)" }}>
+                    <BL human={label} ai={labelAI} />
+                  </label>
+                  <input
+                    type="text"
+                    value={config.compatibility[key]}
+                    onChange={(e) =>
+                      setCompatibility({ ...config.compatibility, [key]: e.target.value })
+                    }
+                    placeholder={placeholder}
+                    className="w-full rounded-xl px-3 py-2 text-xs"
+                    style={{
+                      background: "var(--panel-2)",
+                      border: "1px solid var(--line)",
+                      color: "var(--ink)",
+                      outline: "none",
+                    }}
+                  />
+                </div>
+              ))}
+            </div>
+
+            <div>
+              <label className="text-[10px] font-semibold block mb-1" style={{ color: "var(--ink-dim)" }}>
+                <BL human="Custom constraints" ai="custom_constraints" />
+              </label>
+              <textarea
+                value={config.compatibility.customConstraints}
+                onChange={(e) =>
+                  setCompatibility({ ...config.compatibility, customConstraints: e.target.value })
+                }
+                placeholder="e.g. Must work offline, no native modules, FIPS-compliant crypto only"
+                rows={2}
+                className="w-full rounded-xl px-3 py-2 text-xs resize-none"
+                style={{
+                  background: "var(--panel-2)",
+                  border: "1px solid var(--line)",
+                  color: "var(--ink)",
+                  outline: "none",
+                }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[11px] font-semibold">
+                  <BL human="Legacy mode" ai="legacy_mode" />
+                </div>
+                <div className="text-[10px]" style={{ color: "var(--ink-faint)" }}>
+                  <BL
+                    human="Prefer LTS/stable over latest for all packages"
+                    ai="prefer_lts=true | avoid_latest=true"
+                  />
+                </div>
+              </div>
+              <button
+                onClick={() =>
+                  setCompatibility({ ...config.compatibility, legacyMode: !config.compatibility.legacyMode })
+                }
+                className="w-9 h-5 rounded-full flex-none transition-all relative"
+                style={{
+                  background: config.compatibility.legacyMode ? "var(--coral)" : "var(--line)",
+                }}
+                aria-label="Toggle legacy mode"
+              >
+                <span
+                  className="absolute top-0.5 w-4 h-4 rounded-full transition-all"
+                  style={{
+                    background: "#fff",
+                    left: config.compatibility.legacyMode ? "calc(100% - 18px)" : "2px",
+                  }}
+                />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* CTA */}
       <div className="mt-8 flex items-center justify-between">

@@ -8,12 +8,21 @@ import { BilingualProvider } from "./contexts/BilingualContext";
 import { WizardProvider } from "./contexts/WizardContext";
 import Home from "./pages/Home";
 import BuildHistory from "./pages/BuildHistory";
+import AuthGate from "./components/AuthGate";
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
-      <Route path="/history" component={BuildHistory} />
+      <Route path="/">
+        <AuthGate>
+          <Home />
+        </AuthGate>
+      </Route>
+      <Route path="/history">
+        <AuthGate>
+          <BuildHistory />
+        </AuthGate>
+      </Route>
       <Route path="/404" component={NotFound} />
       <Route component={NotFound} />
     </Switch>

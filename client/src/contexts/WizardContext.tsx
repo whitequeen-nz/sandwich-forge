@@ -47,6 +47,8 @@ interface WizardContextValue {
   resetWizard: () => void;
   loadConfig: (config: WizardConfig) => void;
   skipGallery: () => void;
+  togglePeerReview: (agentId: string) => void;
+  setCompatibility: (c: import('@/lib/wizardData').CompatibilityConstraints) => void;
 }
 
 const WizardContext = createContext<WizardContextValue>({} as WizardContextValue);
@@ -153,6 +155,20 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
     setConfig((c) => ({ ...c, existingRepoUrl: url }));
   }, []);
 
+  const togglePeerReview = useCallback((agentId: string) => {
+    setConfig((c) => ({
+      ...c,
+      peerReview: { ...c.peerReview, [agentId]: !c.peerReview[agentId] },
+    }));
+  }, []);
+
+  const setCompatibility = useCallback(
+    (compat: import('@/lib/wizardData').CompatibilityConstraints) => {
+      setConfig((c) => ({ ...c, compatibility: compat }));
+    },
+    []
+  );
+
   const resetWizard = useCallback(() => {
     setConfig(defaultWizardConfig());
     setStep(0);
@@ -199,6 +215,8 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
         setActiveBuildId,
         resetWizard,
         loadConfig,
+        togglePeerReview,
+        setCompatibility,
       }}
     >
       {children}

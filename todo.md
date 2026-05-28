@@ -107,3 +107,69 @@
 - [x] Update WizardContext to accept a full config preset
 - [x] Update WizardLayout stepper with back-to-gallery button
 - [x] Update Home.tsx routing to show gallery first
+
+## Auth Login Gate
+- [x] Wrap app in auth check — unauthenticated users see a login screen before the gallery
+- [x] Login screen with Manus OAuth CTA, product tagline, and bilingual toggle
+- [x] Redirect back to gallery after successful login
+- [x] Show user avatar + logout in WizardLayout header when logged in
+
+## SSE Streaming Build Console
+- [x] Add Express SSE endpoint GET /api/forge/stream/:buildId
+- [x] Stream build log lines as server-sent events (event: log, data: JSON)
+- [x] Replace 2-second polling in Step6Build with EventSource hook
+- [x] Auto-reconnect on disconnect, fall back to polling if SSE unavailable
+- [x] Add forge.stream tRPC-compatible server route (outside tRPC, raw Express)
+
+## GitHub Repo Creation
+- [x] Add forge.createRepo tRPC mutation — calls GitHub API to create repo and push generated files
+- [x] Wire "Open Repo" button on Done screen to trigger repo creation
+- [x] Store repo URL in builds.outputFiles JSON after creation
+- [x] Show repo URL as a clickable link once created
+- [x] Handle missing GitHub token gracefully (show instructions to connect)
+
+## User-Saved Recipes
+- [x] Add user_recipes table to DB schema (id, userId, name, description, config JSON, createdAt)
+- [x] Add recipes.save tRPC mutation — saves current wizard config as a named recipe
+- [x] Add recipes.list tRPC query — returns saved recipes for current user
+- [x] Add recipes.delete tRPC mutation
+- [x] Add "Save as Recipe" button on Review screen (Step 5)
+- [x] Show "My Recipes" section in Gallery above built-in recipes
+- [x] My Recipes cards match the same card design as built-in recipes
+- [x] Delete button on My Recipe cards
+
+## Recipe Preview Drawer
+- [x] Build RecipePreviewDrawer component (slide-over from right)
+- [x] Drawer shows: recipe name, full stack table, features list, generated file tree, estimated AGENTS.md, cost breakdown
+- [x] "Use this recipe →" CTA inside drawer that selects the recipe and closes
+- [x] Trigger drawer on recipe card click (not "Use recipe" button — that still selects directly)
+- [x] Bilingual toggle works inside the drawer
+- [x] Works for both built-in and user-saved recipes
+
+## Portability Layer
+- [x] Auth adapter interface — IAuthAdapter with login/logout/getUser, Manus OAuth as default impl
+- [x] Multi-provider LLM gateway — ILLMProvider interface + registry supporting Claude, OpenAI/Codex, Hermes/Ollama (local), extensible via env/config
+- [ ] LLM provider config UI — settings page to select active provider, enter API key/base URL, test connection
+- [x] DB adapter interface — IDBAdapter wrapping Drizzle, MySQL default, swappable via DATABASE_DRIVER env
+- [x] Storage adapter interface — IStorageAdapter wrapping S3/Manus proxy, swappable via STORAGE_DRIVER env
+- [x] shared/adapters.ts — exports all adapter interfaces and factory functions
+- [x] env-guide.md — documents all swappable env vars with comments
+
+## Agent Peer Review System
+- [x] Add peer_review stage between each primary agent stage (e.g. after scaffolding, before securing)
+- [x] Reviewer agent receives the previous agent's full output and critiques it: correctness, security gaps, missing files, bad patterns
+- [x] If reviewer raises a REVISION flag, the original agent re-runs with the critique as additional context (max 2 revision loops)
+- [x] Peer review results logged as separate log lines with reviewer identity and verdict (APPROVED / REVISION / ESCALATE)
+- [x] ESCALATE verdict triggers HITL gate with reviewer's findings attached
+- [x] Build console shows peer review rounds visually (indented under the reviewed stage)
+- [x] Peer review can be toggled on/off per-agent in the Crew config screen
+
+## Agent Version-Flex Autonomy
+- [x] Compatibility context collected at wizard start: target Node/Python/browser version, min iOS/Android, legacy DB version, etc.
+- [x] Add compatibility fields to WizardConfig: targetRuntime, minBrowserSupport, legacyMode flag
+- [x] Add compatibility inputs to Mode screen (Step 0) — optional "Compatibility constraints" expander
+- [x] Architect agent receives compatibility context and generates a version matrix in CLAUDE.md
+- [x] Backend/Frontend agents check version matrix before selecting package versions — prefer LTS/stable over latest if legacy flag set
+- [x] Security agent flags packages with known CVEs at the selected version and suggests safe alternatives
+- [x] Version decisions logged with reasoning (e.g. "Downgraded react-query 5→4 — target Node 16 lacks fetch API")
+- [x] Done screen shows version flex report: what was adjusted and why

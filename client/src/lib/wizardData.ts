@@ -902,6 +902,25 @@ export interface WizardConfig {
   stubDepth: StubDepth;
   claimedLayers: Set<StackLayer>;
   existingRepoUrl: string;
+  /** Per-agent peer review toggles — key = agent id, value = enabled */
+  peerReview: Record<string, boolean>;
+  /** Compatibility constraints for version-flex autonomy */
+  compatibility: CompatibilityConstraints;
+}
+
+export interface CompatibilityConstraints {
+  /** Minimum Node.js version (e.g. "18", "20") */
+  nodeVersion: string;
+  /** Minimum browser support (e.g. "Chrome 90", "Safari 15") */
+  browserTarget: string;
+  /** Minimum iOS version (e.g. "15") */
+  iosVersion: string;
+  /** Minimum Android API level (e.g. "29") */
+  androidVersion: string;
+  /** Legacy mode — prefer LTS/stable over latest for all packages */
+  legacyMode: boolean;
+  /** Custom constraints as free text */
+  customConstraints: string;
 }
 
 export function defaultWizardConfig(): WizardConfig {
@@ -942,6 +961,15 @@ export function defaultWizardConfig(): WizardConfig {
     stubDepth: 1,
     claimedLayers: new Set(),
     existingRepoUrl: "",
+    peerReview: Object.fromEntries(AGENTS.map((a) => [a.id, true])),
+    compatibility: {
+      nodeVersion: "",
+      browserTarget: "",
+      iosVersion: "",
+      androidVersion: "",
+      legacyMode: false,
+      customConstraints: "",
+    },
   };
 }
 

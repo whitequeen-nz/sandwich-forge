@@ -117,3 +117,27 @@ export const buildLogs = mysqlTable("build_logs", {
 
 export type BuildLog = typeof buildLogs.$inferSelect;
 export type InsertBuildLog = typeof buildLogs.$inferInsert;
+
+// ── User Recipes ──────────────────────────────────────────────────────────────
+export const userRecipes = mysqlTable("user_recipes", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  name: varchar("name", { length: 128 }).notNull(),
+  emoji: varchar("emoji", { length: 8 }).default("🥪"),
+  tagline: text("tagline"),
+  tags: json("tags"), // string[]
+  difficulty: mysqlEnum("difficulty", ["starter", "mid", "advanced"]).default("mid").notNull(),
+  // Full wizard config snapshot
+  config: json("config").notNull(),
+  // Estimated cost in USD cents
+  estimatedCostCents: int("estimatedCostCents").default(0),
+  // Source build ID (if saved from a completed build)
+  sourceBuildId: int("sourceBuildId"),
+  // Usage count
+  useCount: int("useCount").default(0).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type UserRecipe = typeof userRecipes.$inferSelect;
+export type InsertUserRecipe = typeof userRecipes.$inferInsert;

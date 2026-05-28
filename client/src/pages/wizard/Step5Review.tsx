@@ -9,7 +9,7 @@ import {
   type StackLayer,
 } from "@/lib/wizardData";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeftIcon, SparklesIcon, FolderIcon, FileIcon } from "lucide-react";
+import { ArrowLeftIcon, SparklesIcon, FolderIcon, FileIcon, BookmarkIcon, Loader2Icon } from "lucide-react";
 import { toast } from "sonner";
 
 // Generate a file tree from wizard config
@@ -171,6 +171,50 @@ export default function Step5Review() {
   const { mode: biMode } = useBilingual();
   const { total, breakdown } = estimateMonthlyCost(config);
   const tree = buildFileTree(config);
+  const [showSaveRecipe, setShowSaveRecipe] = useState(false);
+  const [recipeName, setRecipeName] = useState("");
+  const [recipeEmoji, setRecipeEmoji] = useState("🥪");
+  const [recipeTagline, setRecipeTagline] = useState("");
+  const [recipeSaved, setRecipeSaved] = useState(false);
+
+  const saveRecipe = trpc.recipes.save.useMutation({
+    onSuccess: () => {
+      setRecipeSaved(true);
+      setShowSaveRecipe(false);
+      toast.success("Recipe saved to your gallery!");
+    },
+    onError: (err) => {
+      toast.error(`Failed to save recipe: ${err.message}`);
+    },
+  });
+
+  const handleSaveRecipe = () => {
+    const serialized = {
+      mode: config.mode,
+      projectName: config.projectName,
+      defaultLocales: config.defaultLocales,
+      stack: config.stack,
+      features: Array.from(config.features),
+      packages: Array.from(config.packages),
+      mcpServers: Array.from(config.mcpServers),
+      scanPolicy: config.scanPolicy,
+      agents: config.agents,
+      stubDepth: config.stubDepth,
+      claimedLayers: Array.from(config.claimedLayers),
+      existingRepoUrl: config.existingRepoUrl,
+      peerReview: config.peerReview,
+      compatibility: config.compatibility,
+    };
+    saveRecipe.mutate({
+      name: recipeName || config.projectName,
+      emoji: recipeEmoji,
+      tagline: recipeTagline || undefined,
+      tags: Array.from(config.features).slice(0, 5),
+      difficulty: "mid",
+      config: serialized,
+      estimatedCostCents: Math.round(total * 100),
+    });
+  };
 
   const startBuild = trpc.forge.start.useMutation({
     onSuccess: (data) => {
@@ -197,6 +241,8 @@ export default function Step5Review() {
       stubDepth: config.stubDepth,
       claimedLayers: Array.from(config.claimedLayers),
       existingRepoUrl: config.existingRepoUrl,
+      peerReview: config.peerReview,
+      compatibility: config.compatibility,
     };
     startBuild.mutate({ config: serialized });
   };
@@ -397,18 +443,95 @@ export default function Step5Review() {
           <ArrowLeftIcon size={14} />
           <BL human="Back" ai="back" />
         </button>
-        <button
-          onClick={handleStart}
-          disabled={startBuild.isPending}
-          className="btn-yellow flex items-center gap-2 text-base px-8 py-4 pulse-acid disabled:opacity-60 disabled:cursor-not-allowed"
-        >
-          <SparklesIcon size={18} />
-          <BL
-            human={startBuild.isPending ? "Starting…" : "Make the Sandwich 🥪"}
-            ai={startBuild.isPending ? "initializing_build" : "TRIGGER_BUILD_SEQUENCE"}
-          />
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setShowSaveRecipe(true)}
+            disabled={recipeSaved}
+            className="btn-secondary flex items-center gap-1.5 text-sm disabled:opacity-60"
+          >
+            <BookmarkIcon size={14} />
+            <BL human={recipeSaved ? "Saved ✓" : "Save as Recipe"} ai={recipeSaved ? "recipe_saved" : "action=save_recipe"} />
+          </button>
+          <button
+            onClick={handleStart}
+            disabled={startBuild.isPending}
+            className="btn-yellow flex items-center gap-2 text-base px-8 py-4 pulse-acid disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            <SparklesIcon size={18} />
+            <BL
+              human={startBuild.isPending ? "Starting…" : "Make the Sandwich 🥪"}
+              ai={startBuild.isPending ? "initializing_build" : "TRIGGER_BUILD_SEQUENCE"}
+            />
+          </button>
+        </div>
       </div>
+
+      {/* Save Recipe Modal */}
+      {showSaveRecipe && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ background: "rgba(0,0,0,0.7)" }}
+          onClick={() => setShowSaveRecipe(false)}
+        >
+          <div
+            className="rounded-2xl w-full max-w-sm p-6 flex flex-col gap-4"
+            style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2">
+              <BookmarkIcon size={18} style={{ color: "var(--acid)" }} />
+              <h3 className="font-bold text-base">
+                <BL human="Save as Recipe" ai="ACTION=save_wizard_config_as_recipe" />
+              </h3>
+            </div>
+            <div className="flex gap-2">
+              <div className="flex flex-col gap-1.5">
+                <label className="text-xs font-semibold" style={{ color: "var(--ink-dim)" }}>Emoji</label>
+                <input
+                  className="w-14 rounded-lg px-2 py-2 text-center text-xl"
+                  style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink)" }}
+                  value={recipeEmoji}
+                  onChange={(e) => setRecipeEmoji(e.target.value)}
+                  maxLength={2}
+                />
+              </div>
+              <div className="flex-1 flex flex-col gap-1.5">
+                <label className="text-xs font-semibold" style={{ color: "var(--ink-dim)" }}>Recipe name</label>
+                <input
+                  className="w-full rounded-lg px-3 py-2 text-sm"
+                  style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink)" }}
+                  placeholder={config.projectName}
+                  value={recipeName}
+                  onChange={(e) => setRecipeName(e.target.value)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold" style={{ color: "var(--ink-dim)" }}>Tagline (optional)</label>
+              <input
+                className="w-full rounded-lg px-3 py-2 text-sm"
+                style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink)" }}
+                placeholder="A short description of this recipe"
+                value={recipeTagline}
+                onChange={(e) => setRecipeTagline(e.target.value)}
+              />
+            </div>
+            <div className="flex gap-2">
+              <button onClick={() => setShowSaveRecipe(false)} className="btn-secondary flex-1 text-sm">
+                <BL human="Cancel" ai="action=cancel" />
+              </button>
+              <button
+                onClick={handleSaveRecipe}
+                disabled={saveRecipe.isPending}
+                className="btn-yellow flex-1 text-sm flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                {saveRecipe.isPending ? <Loader2Icon size={14} className="animate-spin" /> : <BookmarkIcon size={14} />}
+                <BL human="Save" ai="action=confirm_save_recipe" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

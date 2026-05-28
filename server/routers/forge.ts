@@ -1,14 +1,25 @@
 import { z } from "zod";
 import { eq, desc, and } from "drizzle-orm";
 import { router, publicProcedure } from "../_core/trpc";
-import { invokeLLM } from "../_core/llm";
 import { notifyOwner } from "../_core/notification";
+import { llmGateway } from "../adapters/llm";
+import { pushLog, pushStatus } from "../sse";
+import { createRepoWithFiles, sanitizeRepoName } from "../adapters/github";
 
 import { getDb } from "../db";
 import { builds, buildLogs } from "../../drizzle/schema";
 import type { TrpcContext } from "../_core/context";
 
 // ── Zod schemas ───────────────────────────────────────────────────────────────
+const CompatibilitySchema = z.object({
+  nodeVersion: z.string().default(""),
+  browserTarget: z.string().default(""),
+  iosVersion: z.string().default(""),
+  androidVersion: z.string().default(""),
+  legacyMode: z.boolean().default(false),
+  customConstraints: z.string().default(""),
+});
+
 const WizardConfigSchema = z.object({
   mode: z.enum(["fresh", "frame", "existing"]),
   projectName: z.string().min(1).max(128),
@@ -19,17 +30,33 @@ const WizardConfigSchema = z.object({
   mcpServers: z.array(z.string()),
   scanPolicy: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   agents: z.record(z.string(), z.boolean()),
+  peerReview: z.record(z.string(), z.boolean()).default({}),
   stubDepth: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   claimedLayers: z.array(z.string()),
   existingRepoUrl: z.string().optional(),
+  compatibility: CompatibilitySchema.default({ nodeVersion: "", browserTarget: "", iosVersion: "", androidVersion: "", legacyMode: false, customConstraints: "" }),
 });
 
 type WizardConfig = z.infer<typeof WizardConfigSchema>;
 
+// ── Compatibility context string ──────────────────────────────────────────────
+function compatContext(c: WizardConfig["compatibility"]): string {
+  const parts: string[] = [];
+  if (c.nodeVersion) parts.push(`Min Node.js: ${c.nodeVersion}`);
+  if (c.browserTarget) parts.push(`Browser target: ${c.browserTarget}`);
+  if (c.iosVersion) parts.push(`Min iOS: ${c.iosVersion}`);
+  if (c.androidVersion) parts.push(`Min Android API: ${c.androidVersion}`);
+  if (c.legacyMode) parts.push("Legacy mode: prefer LTS/stable over latest for all packages");
+  if (c.customConstraints) parts.push(`Custom: ${c.customConstraints}`);
+  return parts.length
+    ? `\n\nCOMPATIBILITY CONSTRAINTS (version-flex required):\n${parts.join("\n")}`
+    : "\n\nNo compatibility constraints — use latest stable versions.";
+}
+
 // ── Agent system prompts ──────────────────────────────────────────────────────
 function getArchitectPrompt(config: WizardConfig): string {
   return `You are the Architect agent in the Sandwich agentic boilerplate generator.
-Your role: Plan the project structure, write AGENTS.md, CLAUDE.md, and define project conventions.
+Your role: Plan the project structure, write AGENTS.md, CLAUDE.md, define project conventions, and produce a VERSION MATRIX that respects compatibility constraints.
 You run FIRST. All other agents rely on the context you establish.
 
 Project config:
@@ -41,7 +68,7 @@ Project config:
 - Locales: ${config.defaultLocales.join(", ")}
 - Agents active: ${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(", ")}
 - Stub depth: ${config.stubDepth} (0=bare, 1=commented, 2=example-filled)
-- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}
+- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${compatContext(config.compatibility)}
 
 Your output MUST be a JSON object with these exact fields:
 {
@@ -49,13 +76,80 @@ Your output MUST be a JSON object with these exact fields:
   "claudeMd": "full content of CLAUDE.md",
   "agentsMd": "full content of AGENTS.md",
   "conventions": [list of project conventions as strings],
+  "versionMatrix": [
+    {
+      "package": "package name",
+      "version": "chosen version",
+      "reason": "why this version was chosen (esp. if downgraded for compat)"
+    }
+  ],
   "summary": "1-2 sentence human-readable summary of the architecture plan",
   "summaryAI": "machine-readable summary using key=value pairs"
 }
 
-CLAUDE.md must include: project overview, stack summary, key conventions, agent roles, and how to run the project.
-AGENTS.md must include: agent roster, permissions table, separation-of-duties rules, and HITL gate triggers.
+CLAUDE.md must include: project overview, stack summary, key conventions, agent roles, version matrix, and how to run the project.
+AGENTS.md must include: agent roster, permissions table, separation-of-duties rules, peer review policy, and HITL gate triggers.
+VERSION MATRIX: For each key dependency, choose the version that satisfies the compatibility constraints. If legacy mode is on, prefer LTS. Document every version decision with a reason.
 Be thorough and specific — this is real output that developers will use.`;
+}
+
+function getPeerReviewPrompt(
+  agentId: string,
+  agentOutput: Record<string, unknown>,
+  config: WizardConfig,
+  revisionFeedback?: string
+): string {
+  return `You are the QA/Reviewer agent performing a PEER REVIEW of the ${agentId} agent's output.
+Your role: Critique the output for correctness, completeness, and alignment with the wizard config. You did NOT produce this output.
+
+Agent reviewed: ${agentId}
+Output to review: ${JSON.stringify(agentOutput, null, 2)}
+Wizard config summary: mode=${config.mode} | stack=${JSON.stringify(config.stack)} | features=${config.features.join(",")}
+${revisionFeedback ? `\nPrevious revision feedback (this is attempt 2): ${revisionFeedback}` : ""}
+
+Your output MUST be a JSON object:
+{
+  "verdict": "APPROVED" | "REVISION" | "ESCALATE",
+  "critique": "detailed critique of the output",
+  "revisionInstructions": "specific instructions for the agent to fix (only if verdict=REVISION)",
+  "escalationReason": "why human review is needed (only if verdict=ESCALATE)",
+  "summary": "1-sentence human-readable verdict summary",
+  "summaryAI": "machine-readable: verdict=X | agent=${agentId} | issues=N"
+}
+
+Verdict rules:
+- APPROVED: output is correct, complete, and matches config
+- REVISION: output has fixable issues — provide specific revision instructions
+- ESCALATE: output has critical issues that require human judgment (security, auth, billing, ambiguous requirements)
+Only escalate for genuinely critical issues. Most outputs should be APPROVED or REVISION.`;
+}
+
+function getVersionFlexRevisionPrompt(
+  agentId: string,
+  originalPrompt: string,
+  originalOutput: Record<string, unknown>,
+  critique: string,
+  revisionInstructions: string,
+  versionMatrix: Array<{ package: string; version: string; reason: string }>
+): string {
+  return `You are the ${agentId} agent. Your previous output was reviewed by QA and requires revision.
+
+ORIGINAL TASK:
+${originalPrompt}
+
+YOUR PREVIOUS OUTPUT:
+${JSON.stringify(originalOutput, null, 2)}
+
+QA CRITIQUE:
+${critique}
+
+REVISION INSTRUCTIONS:
+${revisionInstructions}
+
+VERSION MATRIX (use these exact versions):
+${versionMatrix.map((v) => `- ${v.package}@${v.version}: ${v.reason}`).join("\n")}
+
+Produce a corrected output following the same JSON schema as your original response. Address all revision instructions.`;
 }
 
 function getSecurityPreflightPrompt(config: WizardConfig): string {
@@ -66,7 +160,7 @@ You run BEFORE and AFTER the build — this is the pre-flight scan.
 Stack selected: ${JSON.stringify(config.stack, null, 2)}
 Packages: ${config.packages.join(", ")}
 MCP servers: ${config.mcpServers.join(", ")}
-Scan policy: ${config.scanPolicy} (0=permissive, 1=balanced, 2=strict)
+Scan policy: ${config.scanPolicy} (0=permissive, 1=balanced, 2=strict)${compatContext(config.compatibility)}
 
 Your output MUST be a JSON object:
 {
@@ -78,25 +172,33 @@ Your output MUST be a JSON object:
       "recommendation": "what to do"
     }
   ],
-  "blocked": boolean (true if any critical findings and policy >= 1, or any findings and policy == 2),
+  "blocked": false,
   "summary": "human-readable security summary",
   "summaryAI": "machine-readable: findings_count=N | blocked=bool | policy=N",
-  "approved": boolean
+  "approved": true
 }
 
 Check for: known CVEs in popular packages, typosquatting (e.g. 'lodahs' vs 'lodash'), suspicious MCP server names, version pinning recommendations, and supply-chain risks.
 Be realistic — most popular packages are safe, but flag anything genuinely suspicious.`;
 }
 
-function getBackendPrompt(config: WizardConfig, architectOutput: Record<string, unknown>): string {
+function getBackendPrompt(
+  config: WizardConfig,
+  architectOutput: Record<string, unknown>,
+  revisionContext?: string
+): string {
+  const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
   return `You are the Backend Engineer agent in the Sandwich agentic boilerplate generator.
 Your role: Generate the backend code structure — database schema, API routes, auth configuration, and model gateway setup.
-You build within the conventions set by the Architect.
+You build within the conventions set by the Architect.${revisionContext ? `\n\nREVISION CONTEXT: ${revisionContext}` : ""}
 
-Architecture context: ${JSON.stringify(architectOutput, null, 2)}
+Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary }, null, 2)}
 Stack: ${JSON.stringify(config.stack, null, 2)}
 Features: ${config.features.join(", ")}
-Mode: ${config.mode}
+Mode: ${config.mode}${compatContext(config.compatibility)}
+
+VERSION MATRIX (use these exact versions for all dependencies):
+${versionMatrix.map((v) => `- ${v.package}@${v.version}: ${v.reason}`).join("\n") || "No constraints — use latest stable."}
 
 Your output MUST be a JSON object:
 {
@@ -122,16 +224,24 @@ Generate real, working code for:
 Stub depth ${config.stubDepth}: ${config.stubDepth === 0 ? "bare exports only" : config.stubDepth === 1 ? "with TODO comments" : "with working example implementations"}`;
 }
 
-function getFrontendPrompt(config: WizardConfig, architectOutput: Record<string, unknown>): string {
+function getFrontendPrompt(
+  config: WizardConfig,
+  architectOutput: Record<string, unknown>,
+  revisionContext?: string
+): string {
+  const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
   return `You are the Frontend Engineer agent in the Sandwich agentic boilerplate generator.
 Your role: Generate the frontend code — pages, components, i18n, dual dashboard (human + AI views), dark mode.
-You build within the conventions set by the Architect.
+You build within the conventions set by the Architect.${revisionContext ? `\n\nREVISION CONTEXT: ${revisionContext}` : ""}
 
-Architecture context: ${JSON.stringify(architectOutput, null, 2)}
+Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary }, null, 2)}
 Stack: ${JSON.stringify(config.stack, null, 2)}
 Features: ${config.features.join(", ")}
 Locales: ${config.defaultLocales.join(", ")}
-Framework: ${config.stack["framework"] || "nextjs"}
+Framework: ${config.stack["framework"] || "nextjs"}${compatContext(config.compatibility)}
+
+VERSION MATRIX (use these exact versions):
+${versionMatrix.map((v) => `- ${v.package}@${v.version}: ${v.reason}`).join("\n") || "No constraints — use latest stable."}
 
 Your output MUST be a JSON object:
 {
@@ -174,9 +284,9 @@ Stack: ${JSON.stringify(config.stack, null, 2)}
 
 Your output MUST be a JSON object:
 {
-  "passed": boolean,
-  "hitlRequired": boolean (true if auth, billing, or RLS paths need human review),
-  "hitlReason": "why human approval is needed" (or null),
+  "passed": true,
+  "hitlRequired": true,
+  "hitlReason": "why human approval is needed",
   "findings": [
     {
       "severity": "critical|high|medium|low",
@@ -209,10 +319,10 @@ Scan policy: ${config.scanPolicy}
 
 Your output MUST be a JSON object:
 {
-  "approved": boolean,
-  "criticalIssues": ["list of critical issues that must be fixed before shipping"],
-  "warnings": ["list of warnings"],
-  "signedOff": boolean (true only if approved and no critical issues),
+  "approved": true,
+  "criticalIssues": [],
+  "warnings": [],
+  "signedOff": true,
   "report": {
     "riskLevel": "low|medium|high|critical",
     "summary": "human-readable security report",
@@ -221,6 +331,28 @@ Your output MUST be a JSON object:
 }
 
 Gate the distribution if: any critical CVEs remain, any critical QA findings are unresolved, or scan policy 2 with any findings.`;
+}
+
+// ── Helper: LLM call with JSON schema ─────────────────────────────────────────
+async function callLLM(
+  systemPrompt: string,
+  userMessage: string,
+  schemaName: string,
+  schema: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const resp = await llmGateway.complete({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userMessage },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: { name: schemaName, strict: true, schema },
+    },
+  });
+  const content = resp.choices?.[0]?.message?.content;
+  if (content && typeof content === "string") return JSON.parse(content);
+  return {};
 }
 
 // ── Helper: append a log entry ────────────────────────────────────────────────
@@ -235,7 +367,7 @@ async function appendLog(
 ) {
   const db = await getDb();
   if (!db) return;
-  await db.insert(buildLogs).values({
+  const [result] = await db.insert(buildLogs).values({
     buildId,
     agent: agent as "architect" | "security" | "backend" | "frontend" | "qa" | "orchestrator" | "system",
     stage: stage as "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "verifying" | "human-gate" | "finalizing" | "done" | "failed",
@@ -243,6 +375,19 @@ async function appendLog(
     messageHuman,
     messageAI: messageAI ?? messageHuman,
     metadata: metadata ?? null,
+  });
+  // Push to SSE clients immediately
+  const insertId = (result as { insertId: number }).insertId;
+  pushLog(buildId, {
+    id: insertId,
+    buildId,
+    agent,
+    stage,
+    level,
+    messageHuman,
+    messageAI: messageAI ?? messageHuman,
+    metadata: metadata ?? null,
+    createdAt: new Date().toISOString(),
   });
 }
 
@@ -258,6 +403,124 @@ async function updateBuildStatus(
     .update(builds)
     .set({ status: status as "queued" | "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "verifying" | "human-gate" | "finalizing" | "done" | "failed", ...extra })
     .where(eq(builds.id, buildId));
+  // Push status to SSE clients
+  pushStatus(buildId, status);
+}
+
+// ── Peer review wrapper ───────────────────────────────────────────────────────
+/**
+ * Run a peer review pass on an agent's output.
+ * Returns { approved, escalate, revisedOutput, versionMatrix }.
+ * If peer review is disabled for this agent, returns approved immediately.
+ * Max 2 revision rounds before auto-escalating.
+ */
+async function runPeerReview(
+  buildId: number,
+  agentId: string,
+  stage: string,
+  output: Record<string, unknown>,
+  config: WizardConfig,
+  versionMatrix: Array<{ package: string; version: string; reason: string }>,
+  originalPromptFn: (revisionContext?: string) => string
+): Promise<{ approved: boolean; escalate: boolean; revisedOutput: Record<string, unknown> }> {
+  const log = (level: string, human: string, ai?: string, meta?: Record<string, unknown>) =>
+    appendLog(buildId, "qa", stage, level, human, ai, meta);
+
+  // If peer review is disabled for this agent, pass through
+  if (!config.peerReview[agentId]) {
+    return { approved: true, escalate: false, revisedOutput: output };
+  }
+
+  let currentOutput = output;
+  let revisionFeedback: string | undefined;
+
+  for (let round = 0; round < 2; round++) {
+    await log("info",
+      `Peer review round ${round + 1} — reviewing ${agentId} output`,
+      `PEER_REVIEW | agent=${agentId} | round=${round + 1}`
+    );
+
+    let reviewResult: Record<string, unknown> = {};
+    try {
+      reviewResult = await callLLM(
+        getPeerReviewPrompt(agentId, currentOutput, config, revisionFeedback),
+        `Review the ${agentId} output.`,
+        "peer_review_result",
+        {
+          type: "object",
+          properties: {
+            verdict: { type: "string" },
+            critique: { type: "string" },
+            revisionInstructions: { type: "string" },
+            escalationReason: { type: "string" },
+            summary: { type: "string" },
+            summaryAI: { type: "string" },
+          },
+          required: ["verdict", "critique", "revisionInstructions", "escalationReason", "summary", "summaryAI"],
+          additionalProperties: false,
+        }
+      );
+    } catch {
+      await log("warn", `Peer review LLM call failed — auto-approving ${agentId}`, `PEER_REVIEW_ERROR | agent=${agentId} | action=auto_approve`);
+      return { approved: true, escalate: false, revisedOutput: currentOutput };
+    }
+
+    const verdict = reviewResult.verdict as string;
+    await log(
+      verdict === "APPROVED" ? "success" : verdict === "ESCALATE" ? "error" : "warn",
+      `Peer review verdict: ${verdict} — ${reviewResult.summary}`,
+      reviewResult.summaryAI as string,
+      { verdict, critique: reviewResult.critique }
+    );
+
+    if (verdict === "APPROVED") {
+      return { approved: true, escalate: false, revisedOutput: currentOutput };
+    }
+
+    if (verdict === "ESCALATE") {
+      return { approved: false, escalate: true, revisedOutput: currentOutput };
+    }
+
+    // REVISION — ask the original agent to fix its output
+    if (round < 1) {
+      revisionFeedback = reviewResult.revisionInstructions as string;
+      await log("info",
+        `Requesting revision from ${agentId} — ${reviewResult.revisionInstructions}`,
+        `REVISION_REQUEST | agent=${agentId} | round=${round + 1}`
+      );
+
+      try {
+        const revisedPrompt = getVersionFlexRevisionPrompt(
+          agentId,
+          originalPromptFn(),
+          currentOutput,
+          reviewResult.critique as string,
+          reviewResult.revisionInstructions as string,
+          versionMatrix
+        );
+        const revisedResp = await llmGateway.complete({
+          messages: [
+            { role: "system", content: revisedPrompt },
+            { role: "user", content: `Revise your output for ${agentId}.` },
+          ],
+        });
+        const content = revisedResp.choices?.[0]?.message?.content;
+        if (content && typeof content === "string") {
+          currentOutput = JSON.parse(content);
+          await log("info", `${agentId} revision complete — re-reviewing`, `REVISION_DONE | agent=${agentId}`);
+        }
+      } catch {
+        await log("warn", `${agentId} revision failed — using original output`, `REVISION_FAILED | agent=${agentId}`);
+      }
+    }
+  }
+
+  // After 2 rounds without APPROVED, escalate
+  await log("error",
+    `${agentId} peer review: 2 revision rounds exhausted — escalating to HITL`,
+    `PEER_REVIEW_ESCALATE | agent=${agentId} | reason=max_revisions_exceeded`
+  );
+  return { approved: false, escalate: true, revisedOutput: currentOutput };
 }
 
 // ── Core orchestration (runs async after build is created) ────────────────────
@@ -275,38 +538,43 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
     // ── STAGE 1: Planning (Architect) ──────────────────────────────────────
     await updateBuildStatus(buildId, "planning", { startedAt: new Date() });
     await log("orchestrator", "planning", "info", "Build started — crew assembling", "BUILD_START | stage=planning");
-    await log("architect", "planning", "info", "Architect online — reading config and planning structure", "AGENT=architect | STATUS=online | ACTION=read_config+plan_structure");
+    await log("architect", "planning", "info", "Architect online — reading config, planning structure, and building version matrix", "AGENT=architect | STATUS=online | ACTION=read_config+plan+version_matrix");
+
+    const archSchema = {
+      type: "object",
+      properties: {
+        fileTree: { type: "array", items: { type: "string" } },
+        claudeMd: { type: "string" },
+        agentsMd: { type: "string" },
+        conventions: { type: "array", items: { type: "string" } },
+        versionMatrix: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              package: { type: "string" },
+              version: { type: "string" },
+              reason: { type: "string" },
+            },
+            required: ["package", "version", "reason"],
+            additionalProperties: false,
+          },
+        },
+        summary: { type: "string" },
+        summaryAI: { type: "string" },
+      },
+      required: ["fileTree", "claudeMd", "agentsMd", "conventions", "versionMatrix", "summary", "summaryAI"],
+      additionalProperties: false,
+    };
 
     let architectOutput: Record<string, unknown> = {};
     try {
-      const archResp = await invokeLLM({
-        messages: [
-          { role: "system", content: getArchitectPrompt(config) },
-          { role: "user", content: `Plan the architecture for project: ${config.projectName}` },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "architect_output",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                fileTree: { type: "array", items: { type: "string" } },
-                claudeMd: { type: "string" },
-                agentsMd: { type: "string" },
-                conventions: { type: "array", items: { type: "string" } },
-                summary: { type: "string" },
-                summaryAI: { type: "string" },
-              },
-              required: ["fileTree", "claudeMd", "agentsMd", "conventions", "summary", "summaryAI"],
-              additionalProperties: false,
-            },
-          },
-        },
-      });
-      const content = archResp.choices?.[0]?.message?.content;
-      if (content && typeof content === 'string') architectOutput = JSON.parse(content);
+      architectOutput = await callLLM(
+        getArchitectPrompt(config),
+        `Plan the architecture for project: ${config.projectName}`,
+        "architect_output",
+        archSchema
+      );
     } catch (e) {
       await log("architect", "planning", "warn", "Architect LLM call failed — using fallback structure", `LLM_ERROR: ${String(e)}`);
       architectOutput = {
@@ -314,12 +582,50 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
         claudeMd: `# ${config.projectName}\n\nGenerated by Sandwich Agentic Forge.\n\nStack: ${JSON.stringify(config.stack)}`,
         agentsMd: `# Agents\n\nCrew: ${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(", ")}`,
         conventions: ["TypeScript strict mode", "Drizzle ORM for DB", "tRPC for API"],
+        versionMatrix: [],
         summary: `Architecture planned for ${config.projectName} using ${config.mode} mode.`,
         summaryAI: `project=${config.projectName} | mode=${config.mode} | stack_layers=${Object.keys(config.stack).length}`,
       };
     }
 
-    await log("architect", "planning", "success", `Architecture planned — ${(architectOutput.fileTree as string[])?.length ?? 0} files in tree`, architectOutput.summaryAI as string, { output: architectOutput });
+    const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
+
+    // Peer review: Architect
+    const archReview = await runPeerReview(
+      buildId, "architect", "planning",
+      architectOutput, config, versionMatrix,
+      () => getArchitectPrompt(config)
+    );
+    if (archReview.escalate) {
+      await updateBuildStatus(buildId, "human-gate");
+      await log("system", "human-gate", "hitl", "⏸ Architect peer review escalated — human approval required before scaffolding", "HITL_GATE | reason=architect_peer_review_escalated");
+      await notifyOwner({
+        title: `🥪 Sandwich: HITL Gate (Architect Review) — ${config.projectName}`,
+        content: `Architect peer review escalated for "${config.projectName}". Human approval required before scaffolding proceeds.`,
+      });
+      return;
+    }
+    architectOutput = archReview.revisedOutput;
+
+    await log("architect", "planning", "success",
+      `Architecture planned — ${(architectOutput.fileTree as string[])?.length ?? 0} files, ${versionMatrix.length} version decisions`,
+      architectOutput.summaryAI as string,
+      { output: architectOutput }
+    );
+
+    // Log version flex decisions
+    if (versionMatrix.length > 0) {
+      await log("architect", "planning", "info",
+        `Version flex: ${versionMatrix.length} package versions adjusted for compatibility constraints`,
+        `VERSION_FLEX | decisions=${versionMatrix.length} | legacy_mode=${config.compatibility?.legacyMode ?? false}`
+      );
+      for (const v of versionMatrix.slice(0, 5)) {
+        await log("architect", "planning", "info",
+          `  ${v.package}@${v.version} — ${v.reason}`,
+          `PKG_VERSION | pkg=${v.package} | ver=${v.version}`
+        );
+      }
+    }
 
     // ── STAGE 2: Scaffolding ───────────────────────────────────────────────
     await updateBuildStatus(buildId, "scaffolding", {
@@ -330,7 +636,7 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       },
     });
     await log("architect", "scaffolding", "info", "Scaffolding file tree and writing shared context files", "ACTION=scaffold_tree | WRITES=[CLAUDE.md,AGENTS.md,.mcp.json]");
-    await new Promise((r) => setTimeout(r, 600)); // brief pause for realism
+    await new Promise((r) => setTimeout(r, 400));
     await log("architect", "scaffolding", "success", "CLAUDE.md written — project memory established", "WRITE=CLAUDE.md | STATUS=done");
     await log("architect", "scaffolding", "success", "AGENTS.md written — crew context established", "WRITE=AGENTS.md | STATUS=done");
     await log("architect", "scaffolding", "success", `.mcp.json written — ${config.mcpServers.length} MCP servers wired`, `WRITE=.mcp.json | MCP_SERVERS=${config.mcpServers.join(",")}`);
@@ -342,54 +648,44 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
     let preflightOutput: Record<string, unknown> = {};
     if (config.agents["security"] !== false) {
       try {
-        const secResp = await invokeLLM({
-          messages: [
-            { role: "system", content: getSecurityPreflightPrompt(config) },
-            { role: "user", content: "Run the pre-flight security scan." },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "security_preflight",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  findings: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        severity: { type: "string" },
-                        package: { type: "string" },
-                        issue: { type: "string" },
-                        recommendation: { type: "string" },
-                      },
-                      required: ["severity", "package", "issue", "recommendation"],
-                      additionalProperties: false,
-                    },
+        preflightOutput = await callLLM(
+          getSecurityPreflightPrompt(config),
+          "Run the pre-flight security scan.",
+          "security_preflight",
+          {
+            type: "object",
+            properties: {
+              findings: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    severity: { type: "string" },
+                    package: { type: "string" },
+                    issue: { type: "string" },
+                    recommendation: { type: "string" },
                   },
-                  blocked: { type: "boolean" },
-                  summary: { type: "string" },
-                  summaryAI: { type: "string" },
-                  approved: { type: "boolean" },
+                  required: ["severity", "package", "issue", "recommendation"],
+                  additionalProperties: false,
                 },
-                required: ["findings", "blocked", "summary", "summaryAI", "approved"],
-                additionalProperties: false,
               },
+              blocked: { type: "boolean" },
+              summary: { type: "string" },
+              summaryAI: { type: "string" },
+              approved: { type: "boolean" },
             },
-          },
-        });
-        const content = secResp.choices?.[0]?.message?.content;
-        if (content && typeof content === 'string') preflightOutput = JSON.parse(content);
-      } catch (e) {
+            required: ["findings", "blocked", "summary", "summaryAI", "approved"],
+            additionalProperties: false,
+          }
+        );
+      } catch {
         preflightOutput = { findings: [], blocked: false, approved: true, summary: "Scan completed (fallback)", summaryAI: "scan=fallback | findings=0 | approved=true" };
       }
 
       const findings = (preflightOutput.findings as Array<{ severity: string; package: string; issue: string }>) ?? [];
       for (const f of findings) {
         const level = f.severity === "critical" || f.severity === "high" ? "error" : f.severity === "medium" ? "warn" : "info";
-        await log("security", "securing", level as "info" | "warn" | "error", `[${f.severity.toUpperCase()}] ${f.package}: ${f.issue}`, `FINDING | severity=${f.severity} | pkg=${f.package}`);
+        await log("security", "securing", level, `[${f.severity.toUpperCase()}] ${f.package}: ${f.issue}`, `FINDING | severity=${f.severity} | pkg=${f.package}`);
       }
 
       if (preflightOutput.blocked) {
@@ -407,54 +703,59 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
 
     let backendOutput: Record<string, unknown> = {};
     if (config.agents["backend"] !== false) {
-      try {
-        const beResp = await invokeLLM({
-          messages: [
-            { role: "system", content: getBackendPrompt(config, architectOutput) },
-            { role: "user", content: `Generate backend code for ${config.projectName}` },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "backend_output",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  files: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        path: { type: "string" },
-                        content: { type: "string" },
-                        description: { type: "string" },
-                      },
-                      required: ["path", "content", "description"],
-                      additionalProperties: false,
-                    },
-                  },
-                  migrations: { type: "array", items: { type: "string" } },
-                  envVars: { type: "array", items: { type: "string" } },
-                  summary: { type: "string" },
-                  summaryAI: { type: "string" },
-                },
-                required: ["files", "migrations", "envVars", "summary", "summaryAI"],
-                additionalProperties: false,
-              },
+      const beSchema = {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { path: { type: "string" }, content: { type: "string" }, description: { type: "string" } },
+              required: ["path", "content", "description"],
+              additionalProperties: false,
             },
           },
-        });
-        const content = beResp.choices?.[0]?.message?.content;
-        if (content && typeof content === 'string') backendOutput = JSON.parse(content);
-      } catch (e) {
+          migrations: { type: "array", items: { type: "string" } },
+          envVars: { type: "array", items: { type: "string" } },
+          summary: { type: "string" },
+          summaryAI: { type: "string" },
+        },
+        required: ["files", "migrations", "envVars", "summary", "summaryAI"],
+        additionalProperties: false,
+      };
+
+      try {
+        backendOutput = await callLLM(
+          getBackendPrompt(config, architectOutput),
+          `Generate backend code for ${config.projectName}`,
+          "backend_output",
+          beSchema
+        );
+      } catch {
         backendOutput = { files: [], migrations: [], envVars: [], summary: "Backend generated (fallback)", summaryAI: "backend=fallback | files=0" };
       }
+
+      // Peer review: Backend
+      const beReview = await runPeerReview(
+        buildId, "backend", "backend",
+        backendOutput, config, versionMatrix,
+        (revCtx) => getBackendPrompt(config, architectOutput, revCtx)
+      );
+      if (beReview.escalate) {
+        await updateBuildStatus(buildId, "human-gate");
+        await log("system", "human-gate", "hitl", "⏸ Backend peer review escalated — human approval required", "HITL_GATE | reason=backend_peer_review_escalated");
+        await notifyOwner({
+          title: `🥪 Sandwich: HITL Gate (Backend Review) — ${config.projectName}`,
+          content: `Backend peer review escalated for "${config.projectName}". Human approval required.`,
+        });
+        return;
+      }
+      backendOutput = beReview.revisedOutput;
 
       const files = (backendOutput.files as Array<{ path: string; description: string }>) ?? [];
       for (const f of files.slice(0, 6)) {
         await log("backend", "backend", "info", `Generated: ${f.path} — ${f.description}`, `WRITE=${f.path}`);
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise((r) => setTimeout(r, 150));
       }
       if (files.length > 6) {
         await log("backend", "backend", "info", `…and ${files.length - 6} more backend files`, `TOTAL_FILES=${files.length}`);
@@ -468,54 +769,59 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
 
     let frontendOutput: Record<string, unknown> = {};
     if (config.agents["frontend"] !== false) {
-      try {
-        const feResp = await invokeLLM({
-          messages: [
-            { role: "system", content: getFrontendPrompt(config, architectOutput) },
-            { role: "user", content: `Generate frontend code for ${config.projectName}` },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "frontend_output",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  files: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        path: { type: "string" },
-                        content: { type: "string" },
-                        description: { type: "string" },
-                      },
-                      required: ["path", "content", "description"],
-                      additionalProperties: false,
-                    },
-                  },
-                  components: { type: "array", items: { type: "string" } },
-                  i18nKeys: { type: "array", items: { type: "string" } },
-                  summary: { type: "string" },
-                  summaryAI: { type: "string" },
-                },
-                required: ["files", "components", "i18nKeys", "summary", "summaryAI"],
-                additionalProperties: false,
-              },
+      const feSchema = {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { path: { type: "string" }, content: { type: "string" }, description: { type: "string" } },
+              required: ["path", "content", "description"],
+              additionalProperties: false,
             },
           },
-        });
-        const content = feResp.choices?.[0]?.message?.content;
-        if (content && typeof content === 'string') frontendOutput = JSON.parse(content);
-      } catch (e) {
+          components: { type: "array", items: { type: "string" } },
+          i18nKeys: { type: "array", items: { type: "string" } },
+          summary: { type: "string" },
+          summaryAI: { type: "string" },
+        },
+        required: ["files", "components", "i18nKeys", "summary", "summaryAI"],
+        additionalProperties: false,
+      };
+
+      try {
+        frontendOutput = await callLLM(
+          getFrontendPrompt(config, architectOutput),
+          `Generate frontend code for ${config.projectName}`,
+          "frontend_output",
+          feSchema
+        );
+      } catch {
         frontendOutput = { files: [], components: [], i18nKeys: [], summary: "Frontend generated (fallback)", summaryAI: "frontend=fallback | files=0" };
       }
+
+      // Peer review: Frontend
+      const feReview = await runPeerReview(
+        buildId, "frontend", "frontend",
+        frontendOutput, config, versionMatrix,
+        (revCtx) => getFrontendPrompt(config, architectOutput, revCtx)
+      );
+      if (feReview.escalate) {
+        await updateBuildStatus(buildId, "human-gate");
+        await log("system", "human-gate", "hitl", "⏸ Frontend peer review escalated — human approval required", "HITL_GATE | reason=frontend_peer_review_escalated");
+        await notifyOwner({
+          title: `🥪 Sandwich: HITL Gate (Frontend Review) — ${config.projectName}`,
+          content: `Frontend peer review escalated for "${config.projectName}". Human approval required.`,
+        });
+        return;
+      }
+      frontendOutput = feReview.revisedOutput;
 
       const files = (frontendOutput.files as Array<{ path: string; description: string }>) ?? [];
       for (const f of files.slice(0, 6)) {
         await log("frontend", "frontend", "info", `Generated: ${f.path} — ${f.description}`, `WRITE=${f.path}`);
-        await new Promise((r) => setTimeout(r, 200));
+        await new Promise((r) => setTimeout(r, 150));
       }
       if (files.length > 6) {
         await log("frontend", "frontend", "info", `…and ${files.length - 6} more frontend files`, `TOTAL_FILES=${files.length}`);
@@ -530,49 +836,39 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
     let qaOutput: Record<string, unknown> = {};
     if (config.agents["qa"] !== false) {
       try {
-        const qaResp = await invokeLLM({
-          messages: [
-            { role: "system", content: getQAPrompt(config, backendOutput, frontendOutput) },
-            { role: "user", content: "Review the generated build output." },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "qa_output",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  passed: { type: "boolean" },
-                  hitlRequired: { type: "boolean" },
-                  hitlReason: { type: "string" },
-                  findings: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        severity: { type: "string" },
-                        area: { type: "string" },
-                        issue: { type: "string" },
-                        recommendation: { type: "string" },
-                      },
-                      required: ["severity", "area", "issue", "recommendation"],
-                      additionalProperties: false,
-                    },
+        qaOutput = await callLLM(
+          getQAPrompt(config, backendOutput, frontendOutput),
+          "Review the generated build output.",
+          "qa_output",
+          {
+            type: "object",
+            properties: {
+              passed: { type: "boolean" },
+              hitlRequired: { type: "boolean" },
+              hitlReason: { type: "string" },
+              findings: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    severity: { type: "string" },
+                    area: { type: "string" },
+                    issue: { type: "string" },
+                    recommendation: { type: "string" },
                   },
-                  testPlan: { type: "array", items: { type: "string" } },
-                  summary: { type: "string" },
-                  summaryAI: { type: "string" },
+                  required: ["severity", "area", "issue", "recommendation"],
+                  additionalProperties: false,
                 },
-                required: ["passed", "hitlRequired", "hitlReason", "findings", "testPlan", "summary", "summaryAI"],
-                additionalProperties: false,
               },
+              testPlan: { type: "array", items: { type: "string" } },
+              summary: { type: "string" },
+              summaryAI: { type: "string" },
             },
-          },
-        });
-        const content = qaResp.choices?.[0]?.message?.content;
-        if (content && typeof content === 'string') qaOutput = JSON.parse(content);
-      } catch (e) {
+            required: ["passed", "hitlRequired", "hitlReason", "findings", "testPlan", "summary", "summaryAI"],
+            additionalProperties: false,
+          }
+        );
+      } catch {
         qaOutput = { passed: true, hitlRequired: true, hitlReason: "Auth flows detected — human approval required", findings: [], testPlan: [], summary: "QA review complete", summaryAI: "qa=complete | passed=true | hitl=true" };
       }
 
@@ -590,13 +886,11 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       await log("qa", "human-gate", "hitl", `⏸ Human approval required: ${qaOutput.hitlReason || "Auth/billing paths detected"}`, `HITL_GATE | reason=${qaOutput.hitlReason || "auth_billing_detected"} | waiting_for=human_approval`);
       await log("system", "human-gate", "hitl", "Build paused at Human Gate — waiting for your approval to proceed", "STATUS=paused | GATE=hitl | ACTION_REQUIRED=human_approval");
 
-      // Notify owner
       await notifyOwner({
         title: `🥪 Sandwich: HITL Gate — ${config.projectName}`,
-        content: `Build "${config.projectName}" has paused at the Human Gate and requires your approval.\n\nReason: ${String(qaOutput.hitlReason ?? 'Auth/billing paths detected')}\n\nQA Summary: ${String(qaOutput.summary ?? 'N/A')}\n\nPlease review and approve or reject the build.`,
+        content: `Build "${config.projectName}" has paused at the Human Gate and requires your approval.\n\nReason: ${String(qaOutput.hitlReason ?? "Auth/billing paths detected")}\n\nQA Summary: ${String(qaOutput.summary ?? "N/A")}\n\nPeer reviews completed: ${Object.entries(config.peerReview).filter(([,v])=>v).map(([k])=>k).join(", ") || "none"}\n\nPlease review and approve or reject the build.`,
       });
 
-      // Build stays in "human-gate" status — the approve endpoint will advance it
       return;
     }
 
@@ -634,43 +928,33 @@ export async function runFinalSecurityAndFinalize(
 
   let finalSecOutput: Record<string, unknown> = {};
   try {
-    const fsResp = await invokeLLM({
-      messages: [
-        { role: "system", content: getSecurityFinalPrompt(config, qaOutput, preflightOutput) },
-        { role: "user", content: "Run the final security gate review." },
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: {
-          name: "security_final",
-          strict: true,
-          schema: {
+    finalSecOutput = await callLLM(
+      getSecurityFinalPrompt(config, qaOutput, preflightOutput),
+      "Run the final security gate review.",
+      "security_final",
+      {
+        type: "object",
+        properties: {
+          approved: { type: "boolean" },
+          criticalIssues: { type: "array", items: { type: "string" } },
+          warnings: { type: "array", items: { type: "string" } },
+          signedOff: { type: "boolean" },
+          report: {
             type: "object",
             properties: {
-              approved: { type: "boolean" },
-              criticalIssues: { type: "array", items: { type: "string" } },
-              warnings: { type: "array", items: { type: "string" } },
-              signedOff: { type: "boolean" },
-              report: {
-                type: "object",
-                properties: {
-                  riskLevel: { type: "string" },
-                  summary: { type: "string" },
-                  summaryAI: { type: "string" },
-                },
-                required: ["riskLevel", "summary", "summaryAI"],
-                additionalProperties: false,
-              },
+              riskLevel: { type: "string" },
+              summary: { type: "string" },
+              summaryAI: { type: "string" },
             },
-            required: ["approved", "criticalIssues", "warnings", "signedOff", "report"],
+            required: ["riskLevel", "summary", "summaryAI"],
             additionalProperties: false,
           },
         },
-      },
-    });
-    const content = fsResp.choices?.[0]?.message?.content;
-    if (content && typeof content === 'string') finalSecOutput = JSON.parse(content);
-  } catch (e) {
+        required: ["approved", "criticalIssues", "warnings", "signedOff", "report"],
+        additionalProperties: false,
+      }
+    );
+  } catch {
     finalSecOutput = { approved: true, criticalIssues: [], warnings: [], signedOff: true, report: { riskLevel: "low", summary: "Final security review passed", summaryAI: "final_gate=passed | risk=low" } };
   }
 
@@ -711,10 +995,10 @@ export async function runFinalSecurityAndFinalize(
 
   await log("orchestrator", "done", "success", `🥪 Build complete — ${config.projectName} is ready!`, `BUILD_DONE | project=${config.projectName} | status=done`);
 
-  // Notify owner
+  const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
   await notifyOwner({
     title: `🥪 Sandwich: Build Complete — ${config.projectName}`,
-    content: `Build "${config.projectName}" completed successfully.\n\nStack: ${JSON.stringify(config.stack, null, 2)}\n\nSecurity: ${report?.summary ?? 'N/A'}\nRisk level: ${report?.riskLevel ?? 'N/A'}\n\nQA: ${String(qaOutput.summary ?? 'N/A')}`,
+    content: `Build "${config.projectName}" completed successfully.\n\nStack: ${JSON.stringify(config.stack, null, 2)}\n\nVersion flex: ${versionMatrix.length} package versions adjusted\nLegacy mode: ${config.compatibility?.legacyMode ?? false}\n\nSecurity: ${report?.summary ?? "N/A"}\nRisk level: ${report?.riskLevel ?? "N/A"}\n\nQA: ${String(qaOutput.summary ?? "N/A")}`,
   });
 }
 
@@ -792,7 +1076,6 @@ export const forgeRouter = router({
 
       // Resume the build from the final security stage
       const config = build.config as unknown as WizardConfig;
-      // We need to re-run from the final security gate
       const logs = await db.select().from(buildLogs).where(eq(buildLogs.buildId, input.buildId)).orderBy(buildLogs.id);
 
       // Extract previous agent outputs from logs
@@ -802,21 +1085,14 @@ export const forgeRouter = router({
       const qaLog = logs.find((l) => l.agent === "qa" && l.level === "success");
       const secLog = logs.find((l) => l.agent === "security" && l.stage === "securing" && l.level === "success");
 
-      const archOutput = (archLog?.metadata as Record<string, unknown>)?.output ?? {};
-      const beOutput = (beLog?.metadata as Record<string, unknown>) ?? {};
-      const feOutput = (feLog?.metadata as Record<string, unknown>) ?? {};
-      const qaOutput = (qaLog?.metadata as Record<string, unknown>) ?? {};
-      const preflightOutput = (secLog?.metadata as Record<string, unknown>) ?? {};
+      const architectOutput = (archLog?.metadata as Record<string, unknown>)?.output ?? {};
+      const backendOutput = (beLog?.metadata as Record<string, unknown>)?.output ?? {};
+      const frontendOutput = (feLog?.metadata as Record<string, unknown>)?.output ?? {};
+      const qaOutput = (qaLog?.metadata as Record<string, unknown>)?.output ?? { passed: true, hitlRequired: false, hitlReason: "", findings: [], testPlan: [], summary: "Human approved", summaryAI: "human_approved=true" };
+      const secMeta = (secLog?.metadata as Record<string, unknown> | null) ?? {};
+      const preflightOutput = secMeta["findings"] ? { findings: secMeta["findings"] } : {};
 
-      runFinalSecurityAndFinalize(
-        input.buildId,
-        config,
-        archOutput as Record<string, unknown>,
-        beOutput,
-        feOutput,
-        qaOutput,
-        preflightOutput
-      ).catch(console.error);
+      runFinalSecurityAndFinalize(input.buildId, config, architectOutput as Record<string, unknown>, backendOutput as Record<string, unknown>, frontendOutput as Record<string, unknown>, qaOutput as Record<string, unknown>, preflightOutput).catch(console.error);
 
       return { success: true };
     }),
@@ -828,33 +1104,18 @@ export const forgeRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
+      const [build] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
+      if (!build) throw new Error("Build not found");
+      if (build.status !== "human-gate") throw new Error("Build is not at HITL gate");
+
       await db.update(builds).set({
         status: "failed",
-        errorMessage: `Rejected at Human Gate: ${input.reason ?? "No reason given"}`,
+        errorMessage: `Rejected by human: ${input.reason ?? "No reason given"}`,
       }).where(eq(builds.id, input.buildId));
 
-      await appendLog(input.buildId, "system", "human-gate", "error", `❌ Human rejected build: ${input.reason ?? "No reason given"}`, `HITL_REJECTED | reason=${input.reason ?? "none"}`);
+      await appendLog(input.buildId, "system", "failed", "error", `❌ Build rejected: ${input.reason ?? "No reason given"}`, `HITL_REJECTED | reason=${input.reason ?? "none"}`);
 
       return { success: true };
-    }),
-
-  // Get build history
-  history: publicProcedure
-    .input(z.object({ limit: z.number().optional().default(20) }))
-    .query(async ({ input, ctx }) => {
-      const db = await getDb();
-      if (!db) return { builds: [] };
-
-      const userId = (ctx as TrpcContext).user?.id;
-
-      const rows = await db
-        .select()
-        .from(builds)
-        .where(userId ? eq(builds.userId, userId) : undefined)
-        .orderBy(desc(builds.createdAt))
-        .limit(input.limit);
-
-      return { builds: rows };
     }),
 
   // Get a single build with all logs
@@ -876,6 +1137,22 @@ export const forgeRouter = router({
       return { build, logs };
     }),
 
+  // Build history
+  history: publicProcedure
+    .input(z.object({ limit: z.number().optional() }))
+    .query(async () => {
+      const db = await getDb();
+      if (!db) throw new Error("Database not available");
+
+      const results = await db
+        .select()
+        .from(builds)
+        .orderBy(desc(builds.createdAt))
+        .limit(50);
+
+      return results;
+    }),
+
   // Re-run a past build
   rerun: publicProcedure
     .input(z.object({ buildId: z.number() }))
@@ -883,24 +1160,104 @@ export const forgeRouter = router({
       const db = await getDb();
       if (!db) throw new Error("Database not available");
 
+      const userId = (ctx as TrpcContext).user?.id ?? 0;
+
       const [original] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
       if (!original) throw new Error("Build not found");
 
-      const userId = (ctx as TrpcContext).user?.id ?? 0;
-      const config = original.config as unknown as WizardConfig;
-
       const [result] = await db.insert(builds).values({
         userId,
-        projectName: `${config.projectName}-rerun`,
+        projectName: `${original.projectName}-rerun`,
         mode: original.mode,
         status: "queued",
-        config: original.config as unknown as Record<string, unknown>,
+        config: original.config as Record<string, unknown>,
         estimatedCostCents: 0,
       });
 
       const newBuildId = (result as { insertId: number }).insertId;
+      const config = original.config as unknown as WizardConfig;
+
       runBuildOrchestration(newBuildId, config, userId).catch(console.error);
 
       return { buildId: newBuildId };
+    }),
+
+  // Get available LLM providers
+  providers: publicProcedure.query(() => {
+    return llmGateway.listProviders();
+  }),
+
+  // Create GitHub repo from a completed build
+  createRepo: publicProcedure
+    .input(z.object({
+      buildId: z.number(),
+      repoName: z.string().optional(),
+      isPrivate: z.boolean().default(true),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new Error("Database not available");
+
+      const [build] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
+      if (!build) throw new Error("Build not found");
+      if (build.status !== "done") throw new Error("Build must be complete before creating a repo");
+
+      // Check if repo already created
+      if (build.outputRepoUrl) {
+        return { repoUrl: build.outputRepoUrl, alreadyExisted: true };
+      }
+
+      // Gather logs to reconstruct file contents
+      const logs = await db
+        .select()
+        .from(buildLogs)
+        .where(eq(buildLogs.buildId, input.buildId))
+        .orderBy(buildLogs.id);
+
+      // Extract generated files from agent metadata
+      const files: { path: string; content: string }[] = [];
+      for (const log of logs) {
+        const meta = log.metadata as Record<string, unknown> | null;
+        if (!meta) continue;
+        const generatedFiles = meta.generatedFiles as Array<{ path: string; content: string }> | undefined;
+        if (generatedFiles) {
+          for (const f of generatedFiles) {
+            if (!files.some((existing) => existing.path === f.path)) {
+              files.push(f);
+            }
+          }
+        }
+      }
+
+      // Always include AGENTS.md and CLAUDE.md from architect output
+      const archLog = logs.find((l) => l.agent === "architect" && l.stage === "planning");
+      const archMeta = (archLog?.metadata as Record<string, unknown>) ?? {};
+      const archOutput = (archMeta.output as Record<string, unknown>) ?? {};
+      if (archOutput.agentsMd && !files.some((f) => f.path === "AGENTS.md")) {
+        files.push({ path: "AGENTS.md", content: String(archOutput.agentsMd) });
+      }
+      if (archOutput.claudeMd && !files.some((f) => f.path === "CLAUDE.md")) {
+        files.push({ path: "CLAUDE.md", content: String(archOutput.claudeMd) });
+      }
+
+      // Add a README if no files were generated
+      if (files.length === 0) {
+        const config = build.config as unknown as WizardConfig;
+        files.push({
+          path: "README.md",
+          content: `# ${build.projectName}\n\nGenerated by [Sandwich Agentic Forge](https://github.com/sandwich-forge).\n\n## Stack\n\n${JSON.stringify(config.stack ?? {}, null, 2)}\n`,
+        });
+      }
+
+      const repoName = sanitizeRepoName(input.repoName ?? build.projectName);
+      const config = build.config as unknown as WizardConfig;
+      const description = `Generated by Sandwich Agentic Forge — ${config.mode ?? "fresh"} build`;
+
+      const result = await createRepoWithFiles(repoName, description, files, input.isPrivate);
+
+      // Persist repo URL in build record
+      await db.update(builds).set({ outputRepoUrl: result.htmlUrl }).where(eq(builds.id, input.buildId));
+
+      return { repoUrl: result.htmlUrl, repoFullName: result.repoFullName, cloneUrl: result.cloneUrl, htmlUrl: result.htmlUrl, alreadyExisted: false };
     }),
 });

@@ -88,15 +88,93 @@ export default function Step6Build() {
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectInput, setShowRejectInput] = useState(false);
   const terminalRef = useRef<HTMLDivElement>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sseRef = useRef<EventSource | null>(null);
+  const nextRef = useRef(next);
+  useEffect(() => { nextRef.current = next; }, [next]);
 
-  const statusQuery = trpc.forge.status.useQuery(
-    { buildId: activeBuildId ?? 0 },
-    {
-      enabled: !!activeBuildId,
-      refetchInterval: buildStatus === "done" || buildStatus === "failed" ? false : 1500,
-    }
-  );
+  // ── SSE streaming — replaces polling ─────────────────────────────────────
+  useEffect(() => {
+    if (!activeBuildId) return;
+
+    // Close any existing connection
+    sseRef.current?.close();
+
+    const es = new EventSource(`/api/builds/${activeBuildId}/stream`);
+    sseRef.current = es;
+
+    es.addEventListener("log", (e: MessageEvent) => {
+      try {
+        const log = JSON.parse(e.data) as LogEntry;
+        setLogs((prev) => {
+          // Deduplicate by id
+          if (prev.some((l) => l.id === log.id)) return prev;
+          return [...prev, log];
+        });
+        if (log.level === "hitl" && log.stage === "human-gate") {
+          setHitlReason(log.messageHuman);
+        }
+      } catch { /* ignore parse errors */ }
+    });
+
+    es.addEventListener("status", (e: MessageEvent) => {
+      try {
+        const { status } = JSON.parse(e.data) as { status: BuildStatus };
+        setBuildStatus(status);
+      } catch { /* ignore */ }
+    });
+
+    es.addEventListener("done", (e: MessageEvent) => {
+      try {
+        const { status } = JSON.parse(e.data) as { status: BuildStatus };
+        setBuildStatus(status);
+        es.close();
+        if (status === "done") {
+          setTimeout(() => nextRef.current(), 2000);
+        }
+      } catch { /* ignore */ }
+    });
+
+    // Reconnect with exponential back-off (max 3 attempts), then fall back to polling
+    let reconnectAttempts = 0;
+    const MAX_RECONNECTS = 3;
+    es.onerror = () => {
+      es.close();
+      sseRef.current = null;
+      if (reconnectAttempts < MAX_RECONNECTS) {
+        reconnectAttempts++;
+        const delay = Math.pow(2, reconnectAttempts - 1) * 1000; // 1s, 2s, 4s
+        setTimeout(() => {
+          const retryEs = new EventSource(`/api/builds/${activeBuildId}/stream`);
+          sseRef.current = retryEs;
+          retryEs.addEventListener("log", es.onmessage!);
+        }, delay);
+      }
+      // Polling fallback — fires every 3s if SSE stays unavailable
+      const pollId = setInterval(async () => {
+        if (sseRef.current && sseRef.current.readyState !== EventSource.CLOSED) {
+          clearInterval(pollId); // SSE recovered
+          return;
+        }
+        try {
+          const res = await fetch(`/api/trpc/forge.get?input=${encodeURIComponent(JSON.stringify({ buildId: activeBuildId }))}`);
+          if (!res.ok) return;
+          const json = await res.json() as { result?: { data?: { build?: { status?: BuildStatus }; logs?: LogEntry[] } } };
+          const data = json?.result?.data;
+          if (data?.build?.status) setBuildStatus(data.build.status);
+          if (data?.logs) setLogs(data.logs);
+          if (data?.build?.status === "done" || data?.build?.status === "failed") {
+            clearInterval(pollId);
+            if (data.build.status === "done") setTimeout(() => nextRef.current(), 2000);
+          }
+        } catch { /* ignore poll errors */ }
+      }, 3000);
+    };
+
+    return () => {
+      es.close();
+      sseRef.current = null;
+    };
+  }, [activeBuildId]);
 
   const approveHITL = trpc.forge.approveHITL.useMutation({
     onSuccess: () => {
@@ -113,23 +191,6 @@ export default function Step6Build() {
     },
     onError: (e) => toast.error(`Rejection failed: ${e.message}`),
   });
-
-  // Sync state from query
-  useEffect(() => {
-    if (!statusQuery.data) return;
-    const { build, logs: newLogs } = statusQuery.data;
-    setBuildStatus(build.status as BuildStatus);
-    setLogs(newLogs as LogEntry[]);
-
-    // Extract HITL reason from logs
-    const hitlLog = newLogs.find((l) => l.level === "hitl" && l.stage === "human-gate");
-    if (hitlLog) setHitlReason(hitlLog.messageHuman);
-
-    // Auto-advance to done screen
-    if (build.status === "done") {
-      setTimeout(() => next(), 2000);
-    }
-  }, [statusQuery.data, next]);
 
   // Auto-scroll terminal
   useEffect(() => {
@@ -361,11 +422,21 @@ export default function Step6Build() {
               <BL human="Waiting for agents…" ai="STATUS=waiting_for_agents" />
             </div>
           )}
-          {logs.map((log) => (
-            <div key={log.id} className={`${getLogClass(log)} flex gap-2`}>
+          {logs.map((log) => {
+            // Peer review log lines are indented to show they belong to the reviewed stage
+            const isPeerReview = log.stage?.startsWith("peer-review") || log.agent === "qa";
+            return (
+            <div
+              key={log.id}
+              className={`${getLogClass(log)} flex gap-2`}
+              style={isPeerReview ? { paddingLeft: "1.5rem", borderLeft: `2px solid ${AGENT_COLORS.qa}44`, marginLeft: "0.5rem" } : {}}
+            >
               <span style={{ color: "var(--ink-faint)", flexShrink: 0, fontSize: "10px" }}>
                 {formatTime(log.createdAt)}
               </span>
+              {isPeerReview && (
+                <span style={{ color: AGENT_COLORS.qa, flexShrink: 0, fontSize: "9px", opacity: 0.7, alignSelf: "center" }}>↳</span>
+              )}
               <span
                 style={{
                   color: AGENT_COLORS[log.agent] ?? "var(--ink-faint)",
@@ -382,7 +453,8 @@ export default function Step6Build() {
                 {biMode === "ai" ? (log.messageAI ?? log.messageHuman) : log.messageHuman}
               </span>
             </div>
-          ))}
+            );
+          })}
           {buildStatus !== "done" && buildStatus !== "failed" && buildStatus !== "human-gate" && (
             <div className="log-orchestrator mt-1">
               <span className="cursor-blink">▌</span>

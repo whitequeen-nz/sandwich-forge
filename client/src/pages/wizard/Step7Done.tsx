@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useWizard } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import { trpc } from "@/lib/trpc";
@@ -14,8 +14,11 @@ import {
   ExternalLinkIcon,
   ChevronDownIcon,
   ChevronRightIcon,
+  GithubIcon,
+  Loader2Icon,
 } from "lucide-react";
 import { Link } from "wouter";
+import { toast } from "sonner";
 
 const AGENT_COLORS: Record<string, string> = {
   architect: "#ffd02f",
@@ -321,21 +324,205 @@ function AIDashboard({
   );
 }
 
+function VersionFlexReport({
+  logs,
+  config,
+}: {
+  logs: Array<Record<string, unknown>>;
+  config: { compatibility?: { targetRuntime?: string; minBrowserSupport?: string; legacyMode?: boolean } } & Record<string, unknown>;
+}) {
+  const { mode: biMode } = useBilingual();
+  // Extract version-flex log lines — these are logged by the orchestrator with stage=version-flex
+  const versionFlexLogs = logs.filter(
+    (l) =>
+      (l.stage as string)?.startsWith("version-flex") ||
+      (l.messageHuman as string)?.toLowerCase().includes("downgrad") ||
+      (l.messageHuman as string)?.toLowerCase().includes("compat") ||
+      (l.messageHuman as string)?.toLowerCase().includes("version matrix") ||
+      (l.messageHuman as string)?.toLowerCase().includes("lts") ||
+      (l.messageHuman as string)?.toLowerCase().includes("legacy")
+  );
+
+  // Use the typed compatibility field from the typed config prop
+  const typedConfig = config as { compatibility?: { targetRuntime?: string; minBrowserSupport?: string; legacyMode?: boolean } };
+  const compat = typedConfig.compatibility;
+  const hasConstraints =
+    compat &&
+    (compat.targetRuntime || compat.minBrowserSupport || compat.legacyMode);
+
+  return (
+    <div className="space-y-4">
+      {/* Compatibility constraints summary */}
+      <div
+        className="rounded-2xl p-4"
+        style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
+      >
+        <div className="font-bold text-sm mb-3" style={{ color: "var(--amber, #ffb454)" }}>
+          <BL human="🔧 Compatibility Constraints" ai="COMPAT_CONSTRAINTS" />
+        </div>
+        {hasConstraints ? (
+          <div className="space-y-1.5 text-sm">
+            {compat?.targetRuntime && (
+              <div className="flex gap-2">
+                <span style={{ color: "var(--ink-faint)", minWidth: 140 }}>
+                  <BL human="Target runtime" ai="target_runtime" />
+                </span>
+                <span style={{ fontFamily: "DM Mono, monospace", color: "var(--ink)" }}>
+                  {compat.targetRuntime}
+                </span>
+              </div>
+            )}
+            {compat?.minBrowserSupport && (
+              <div className="flex gap-2">
+                <span style={{ color: "var(--ink-faint)", minWidth: 140 }}>
+                  <BL human="Min browser" ai="min_browser" />
+                </span>
+                <span style={{ fontFamily: "DM Mono, monospace", color: "var(--ink)" }}>
+                  {compat.minBrowserSupport}
+                </span>
+              </div>
+            )}
+            {compat?.legacyMode && (
+              <div className="flex gap-2">
+                <span style={{ color: "var(--ink-faint)", minWidth: 140 }}>
+                  <BL human="Legacy mode" ai="legacy_mode" />
+                </span>
+                <span
+                  className="pill text-xs"
+                  style={{ background: "rgba(255,180,84,0.15)", color: "var(--amber, #ffb454)" }}
+                >
+                  <BL human="Enabled" ai="enabled" />
+                </span>
+              </div>
+            )}
+          </div>
+        ) : (
+          <p style={{ color: "var(--ink-faint)", fontSize: "13px" }}>
+            <BL
+              human="No compatibility constraints were set — agents used latest stable versions."
+              ai="COMPAT=none | strategy=latest_stable"
+            />
+          </p>
+        )}
+      </div>
+
+      {/* Version flex decisions */}
+      <div
+        className="rounded-2xl p-4"
+        style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
+      >
+        <div className="font-bold text-sm mb-3" style={{ color: "var(--amber, #ffb454)" }}>
+          <BL
+            human={`📝 Version Decisions (${versionFlexLogs.length} adjustments)`}
+            ai={`VERSION_DECISIONS | count=${versionFlexLogs.length}`}
+          />
+        </div>
+        {versionFlexLogs.length === 0 ? (
+          <p style={{ color: "var(--ink-faint)", fontSize: "13px" }}>
+            <BL
+              human="No version adjustments were made — all packages resolved to latest stable."
+              ai="VERSION_FLEX=none | all_packages=latest_stable"
+            />
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {versionFlexLogs.map((log, i) => (
+              <div
+                key={i}
+                className="flex gap-3 text-sm rounded-xl p-3"
+                style={{ background: "var(--panel-2)", border: "1px solid var(--line)" }}
+              >
+                <span
+                  className="w-5 h-5 rounded-full flex items-center justify-center text-xs flex-none mt-0.5"
+                  style={{ background: "rgba(255,180,84,0.2)", color: "var(--amber, #ffb454)" }}
+                >
+                  ⇳
+                </span>
+                <div className="flex-1 min-w-0">
+                  <div style={{ color: "var(--ink)" }}>
+                    {biMode === "ai"
+                      ? (log.messageAI as string ?? log.messageHuman as string)
+                      : (log.messageHuman as string)}
+                  </div>
+                  <div className="flex gap-2 mt-1">
+                    <span
+                      className="pill text-xs"
+                      style={{ background: "rgba(255,180,84,0.1)", color: "var(--amber, #ffb454)" }}
+                    >
+                      {log.agent as string}
+                    </span>
+                    <span style={{ color: "var(--ink-faint)", fontSize: "11px" }}>
+                      {log.stage as string}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Portability note */}
+      <div
+        className="rounded-2xl p-4 text-xs"
+        style={{
+          background: "rgba(255,180,84,0.05)",
+          border: "1px solid rgba(255,180,84,0.2)",
+          fontFamily: "DM Mono, monospace",
+          color: "var(--amber, #ffb454)",
+          lineHeight: 1.7,
+        }}
+      >
+        <BL
+          human="Version decisions are driven by the Architect agent and cross-checked by the Security agent. Set compatibility constraints on the Mode screen to influence future builds."
+          ai="VERSION_FLEX_ENGINE=architect+security | ADJUST_VIA=mode_screen.compatibility_constraints"
+        />
+      </div>
+    </div>
+  );
+}
+
 export default function Step7Done() {
   const { activeBuildId, config, resetWizard: reset } = useWizard();
   const { mode: biMode } = useBilingual();
-  const [dashView, setDashView] = useState<"human" | "ai">("human");
+  const [dashView, setDashView] = useState<"human" | "ai" | "versionflex">("human");
 
   const buildQuery = trpc.forge.get.useQuery(
     { buildId: activeBuildId ?? 0 },
     { enabled: !!activeBuildId }
   );
 
+  const [repoUrl, setRepoUrl] = useState<string | null>(null);
+  const [showRepoModal, setShowRepoModal] = useState(false);
+  const [repoName, setRepoName] = useState("");
+  const [repoPrivate, setRepoPrivate] = useState(true);
+
   const rerunMutation = trpc.forge.rerun.useMutation({
     onSuccess: (data) => {
       window.location.href = `/build/${data.buildId}`;
     },
   });
+
+  const createRepoMutation = trpc.forge.createRepo.useMutation({
+    onSuccess: (data) => {
+      setRepoUrl(data.repoUrl);
+      setShowRepoModal(false);
+      toast.success(data.alreadyExisted ? "Repo already exists" : "Repository created!");
+    },
+    onError: (e) => {
+      if (e.message.includes("GITHUB_TOKEN")) {
+        toast.error("Set GITHUB_TOKEN in your environment to enable GitHub repo creation");
+      } else {
+        toast.error(`Repo creation failed: ${e.message}`);
+      }
+    },
+  });
+
+  // Sync repo URL from build data
+  useEffect(() => {
+    const build = buildQuery.data?.build as Record<string, unknown> | undefined;
+    if (build?.outputRepoUrl) setRepoUrl(build.outputRepoUrl as string);
+  }, [buildQuery.data]);
 
   if (buildQuery.isLoading) {
     return (
@@ -401,6 +588,26 @@ export default function Step7Done() {
               <RefreshCwIcon size={12} />
               <BL human="Re-run" ai="action=rerun_build" />
             </button>
+            {repoUrl ? (
+              <a
+                href={repoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary flex items-center gap-1.5 text-xs"
+                style={{ color: "var(--acid)" }}
+              >
+                <GithubIcon size={12} />
+                <BL human="Open Repo" ai="action=open_github_repo" />
+              </a>
+            ) : (
+              <button
+                onClick={() => setShowRepoModal(true)}
+                className="btn-secondary flex items-center gap-1.5 text-xs"
+              >
+                <GithubIcon size={12} />
+                <BL human="Create Repo" ai="action=create_github_repo" />
+              </button>
+            )}
             <Link href="/history">
               <button className="btn-secondary flex items-center gap-1.5 text-xs">
                 <BL human="History" ai="nav=build_history" />
@@ -410,6 +617,83 @@ export default function Step7Done() {
               <BL human="New build" ai="action=new_build" />
             </button>
           </div>
+
+          {/* GitHub Repo Creation Modal */}
+          {showRepoModal && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4"
+              style={{ background: "rgba(0,0,0,0.7)" }}
+              onClick={() => setShowRepoModal(false)}
+            >
+              <div
+                className="rounded-2xl w-full max-w-sm p-6 flex flex-col gap-4"
+                style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center gap-2">
+                  <GithubIcon size={18} style={{ color: "var(--acid)" }} />
+                  <h3 className="font-bold text-base">
+                    <BL human="Create GitHub Repository" ai="ACTION=create_github_repo" />
+                  </h3>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-semibold" style={{ color: "var(--ink-dim)" }}>
+                    <BL human="Repository name" ai="field=repo_name" />
+                  </label>
+                  <input
+                    className="w-full rounded-lg px-3 py-2 text-sm font-mono"
+                    style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink)" }}
+                    placeholder={config.projectName.toLowerCase().replace(/\s+/g, "-")}
+                    value={repoName}
+                    onChange={(e) => setRepoName(e.target.value)}
+                  />
+                </div>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={repoPrivate}
+                    onChange={(e) => setRepoPrivate(e.target.checked)}
+                    className="rounded"
+                  />
+                  <span className="text-sm" style={{ color: "var(--ink-dim)" }}>
+                    <BL human="Private repository" ai="visibility=private" />
+                  </span>
+                </label>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowRepoModal(false)}
+                    className="btn-secondary flex-1 text-sm"
+                  >
+                    <BL human="Cancel" ai="action=cancel" />
+                  </button>
+                  <button
+                    onClick={() =>
+                      createRepoMutation.mutate({
+                        buildId: activeBuildId!,
+                        repoName: repoName || undefined,
+                        isPrivate: repoPrivate,
+                      })
+                    }
+                    disabled={createRepoMutation.isPending}
+                    className="btn-yellow flex-1 text-sm flex items-center justify-center gap-1.5 disabled:opacity-60"
+                  >
+                    {createRepoMutation.isPending ? (
+                      <Loader2Icon size={14} className="animate-spin" />
+                    ) : (
+                      <GithubIcon size={14} />
+                    )}
+                    <BL human="Create" ai="action=confirm_create_repo" />
+                  </button>
+                </div>
+                <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
+                  <BL
+                    human="Requires GITHUB_TOKEN env var. Set GITHUB_ORG to create under an org."
+                    ai="REQUIRES=GITHUB_TOKEN | OPTIONAL=GITHUB_ORG | ADAPTER=server/adapters/github.ts"
+                  />
+                </p>
+              </div>
+            </div>
+          )}
         </div>
       </header>
 
@@ -435,10 +719,10 @@ export default function Step7Done() {
         >
           <button
             onClick={() => setDashView("human")}
-            className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-all ${dashView === "human" ? "bg-white text-ink shadow-sm" : ""}`}
+            className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-all`}
             style={dashView === "human" ? { background: "var(--panel)", color: "var(--ink)" } : { color: "var(--ink-faint)" }}
           >
-            <BL human="👤 Human view" ai="view=human" />
+            <BL human="👤 Human" ai="view=human" />
           </button>
           <button
             onClick={() => setDashView("ai")}
@@ -449,7 +733,18 @@ export default function Step7Done() {
                 : { color: "var(--ink-faint)" }
             }
           >
-            <BL human="🤖 AI / Agent view" ai="view=ai_machine_readable" />
+            <BL human="🤖 AI" ai="view=ai" />
+          </button>
+          <button
+            onClick={() => setDashView("versionflex")}
+            className={`flex-1 rounded-lg py-2 text-sm font-semibold transition-all`}
+            style={
+              dashView === "versionflex"
+                ? { background: "var(--amber, #ffb454)", color: "#000" }
+                : { color: "var(--ink-faint)" }
+            }
+          >
+            <BL human="🔧 Versions" ai="view=version_flex" />
           </button>
         </div>
 
@@ -459,10 +754,15 @@ export default function Step7Done() {
             build={build as unknown as Record<string, unknown>}
             logs={logs as unknown as Array<Record<string, unknown>>}
           />
-        ) : (
+        ) : dashView === "ai" ? (
           <AIDashboard
             build={build as unknown as Record<string, unknown>}
             logs={logs as unknown as Array<Record<string, unknown>>}
+          />
+        ) : (
+          <VersionFlexReport
+            logs={logs as unknown as Array<Record<string, unknown>>}
+            config={config as unknown as Record<string, unknown>}
           />
         )}
       </div>

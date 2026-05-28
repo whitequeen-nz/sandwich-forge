@@ -168,8 +168,7 @@ describe("forge.history", () => {
     const ctx = createAuthContext();
     const caller = appRouter.createCaller(ctx);
     const result = await caller.forge.history({ limit: 10 });
-    expect(result).toHaveProperty("builds");
-    expect(Array.isArray(result.builds)).toBe(true);
+    expect(Array.isArray(result)).toBe(true);
   });
 });
 

@@ -4,7 +4,7 @@ import { AGENTS } from "@/lib/wizardData";
 import { ArrowLeftIcon, ArrowRightIcon, LockIcon, ShieldIcon } from "lucide-react";
 
 export default function Step4Crew() {
-  const { config, toggleAgent, next, back } = useWizard();
+  const { config, toggleAgent, togglePeerReview, next, back } = useWizard();
   const { mode: biMode } = useBilingual();
 
   const activeCount = AGENTS.filter((a) => config.agents[a.id]).length;
@@ -112,7 +112,7 @@ export default function Step4Crew() {
                   </p>
 
                   {/* Permissions */}
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-1.5 mb-3">
                     {(biMode === "ai" ? agent.permissionsAI : agent.permissions).map((perm, i) => (
                       <span
                         key={i}
@@ -128,6 +128,44 @@ export default function Step4Crew() {
                       </span>
                     ))}
                   </div>
+
+                  {/* Peer review toggle */}
+                  {isOn && (
+                    <div
+                      className="flex items-center justify-between rounded-xl px-3 py-2"
+                      style={{ background: "var(--panel-2)", border: "1px solid var(--line)" }}
+                    >
+                      <div>
+                        <div className="text-[11px] font-semibold">
+                          <BL human="Peer review" ai="peer_review" />
+                        </div>
+                        <div className="text-[10px]" style={{ color: "var(--ink-faint)" }}>
+                          <BL
+                            human="QA critiques this agent's output before build advances"
+                            ai="qa_critiques_output | verdict=APPROVED|REVISION|ESCALATE"
+                          />
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => togglePeerReview(agent.id)}
+                        className="w-9 h-5 rounded-full flex-none transition-all relative"
+                        style={{
+                          background: config.peerReview[agent.id]
+                            ? "var(--acid)"
+                            : "var(--line)",
+                        }}
+                        aria-label={`Toggle peer review for ${agent.name}`}
+                      >
+                        <span
+                          className="absolute top-0.5 w-4 h-4 rounded-full transition-all"
+                          style={{
+                            background: "#fff",
+                            left: config.peerReview[agent.id] ? "calc(100% - 18px)" : "2px",
+                          }}
+                        />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>

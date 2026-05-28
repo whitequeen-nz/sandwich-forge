@@ -15,6 +15,13 @@
       "when": 1779990566309,
       "tag": "0001_fearless_baron_zemo",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1779996496379,
+      "tag": "0002_violet_lady_deathstrike",
+      "breakpoints": true
     }
   ]
 }
