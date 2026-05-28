@@ -34,7 +34,8 @@ export async function createRepoWithFiles(
   description: string,
   files: FileEntry[],
   isPrivate = true,
-  githubToken?: string
+  githubToken?: string,
+  repoOwner?: string  // explicit owner: personal login or org name
 ): Promise<RepoCreateResult> {
   const effectiveToken = githubToken ?? TOKEN;
   if (!effectiveToken) {
@@ -48,12 +49,14 @@ export async function createRepoWithFiles(
     "X-GitHub-Api-Version": "2022-11-28",
   };
 
-  // 1. Determine owner (org or authenticated user)
-  const owner = process.env.GITHUB_ORG ?? (await getAuthenticatedUser(headers, effectiveToken));
+  // 1. Determine owner: explicit override > GITHUB_ORG env > authenticated user login
+  const authUser = await getAuthenticatedUser(effectiveToken);
+  const owner = repoOwner ?? process.env.GITHUB_ORG ?? authUser.login;
+  const isOrg = owner !== authUser.login;
 
   // 2. Create the repo
-  const createEndpoint = process.env.GITHUB_ORG
-    ? `${BASE_URL}/orgs/${process.env.GITHUB_ORG}/repos`
+  const createEndpoint = isOrg
+    ? `${BASE_URL}/orgs/${owner}/repos`
     : `${BASE_URL}/user/repos`;
 
   const createRes = await fetch(createEndpoint, {
@@ -151,11 +154,33 @@ export async function createRepoWithFiles(
   };
 }
 
-async function getAuthenticatedUser(headers: Record<string, string>, _token?: string): Promise<string> {
+export async function getAuthenticatedUser(token?: string): Promise<{ login: string; name: string | null; avatarUrl: string }> {
+  const effectiveToken = token ?? TOKEN;
+  if (!effectiveToken) throw new Error("GITHUB_TOKEN is not set");
+  const headers = {
+    Authorization: `Bearer ${effectiveToken}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
   const res = await fetch(`${BASE_URL}/user`, { headers });
-  if (!res.ok) throw new Error(`GitHub auth check failed (${res.status})`);
-  const user = (await res.json()) as { login: string };
-  return user.login;
+  if (!res.ok) throw new Error(`GitHub auth check failed (${res.status}): ${await res.text()}`);
+  const user = (await res.json()) as { login: string; name: string | null; avatar_url: string };
+  return { login: user.login, name: user.name, avatarUrl: user.avatar_url };
+}
+
+/** List orgs the authenticated user belongs to */
+export async function getAuthenticatedUserOrgs(token?: string): Promise<Array<{ login: string; avatarUrl: string }>> {
+  const effectiveToken = token ?? TOKEN;
+  if (!effectiveToken) return [];
+  const headers = {
+    Authorization: `Bearer ${effectiveToken}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+  };
+  const res = await fetch(`${BASE_URL}/user/orgs?per_page=100`, { headers });
+  if (!res.ok) return [];
+  const orgs = (await res.json()) as Array<{ login: string; avatar_url: string }>;
+  return orgs.map((o) => ({ login: o.login, avatarUrl: o.avatar_url }));
 }
 
 /** Generate a safe repo name from a project name */

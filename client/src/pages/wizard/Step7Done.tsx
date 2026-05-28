@@ -613,6 +613,9 @@ export default function Step7Done() {
   );
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
+  const [repoOwner, setRepoOwner] = useState<string>("");
+  // Track whether the token has been "connected" (passed format check and user info loaded)
+  const [tokenConnected, setTokenConnected] = useState(false);
 
   // Validate GitHub PAT format: classic (ghp_), fine-grained (github_pat_), or OAuth (gho_)
   const validateToken = (token: string): string | null => {
@@ -631,6 +634,27 @@ export default function Step7Done() {
   };
 
   const isTokenValid = githubToken.trim() === "" || validateToken(githubToken) === null;
+
+  // Fetch GitHub user + orgs once token format is valid
+  const githubUserQuery = trpc.forge.githubUser.useQuery(
+    { token: githubToken },
+    {
+      enabled: isTokenValid && githubToken.trim().length > 0,
+      retry: false,
+    }
+  );
+
+  // React to query result changes
+  useEffect(() => {
+    if (githubUserQuery.data) {
+      setTokenConnected(true);
+      if (!repoOwner) setRepoOwner(githubUserQuery.data.user.login);
+    }
+    if (githubUserQuery.error) {
+      setTokenConnected(false);
+      setTokenError("Token is invalid or lacks repo scope");
+    }
+  }, [githubUserQuery.data, githubUserQuery.error]);
 
   const rerunMutation = trpc.forge.rerun.useMutation({
     onSuccess: (data) => {
@@ -762,20 +786,115 @@ export default function Step7Done() {
           {showRepoModal && (
             <div
               className="fixed inset-0 z-50 flex items-center justify-center p-4"
-              style={{ background: "rgba(0,0,0,0.7)" }}
+              style={{ background: "rgba(0,0,0,0.75)" }}
               onClick={() => setShowRepoModal(false)}
             >
               <div
-                className="rounded-2xl w-full max-w-sm p-6 flex flex-col gap-4"
-                style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
+                className="rounded-2xl w-full max-w-md p-6 flex flex-col gap-5"
+                style={{ background: "var(--panel)", border: "1px solid var(--line)", boxShadow: "0 24px 64px rgba(0,0,0,0.4)" }}
                 onClick={(e) => e.stopPropagation()}
               >
-                <div className="flex items-center gap-2">
-                  <GithubIcon size={18} style={{ color: "var(--acid)" }} />
+                {/* Header */}
+                <div className="flex items-center gap-2.5">
+                  <GithubIcon size={20} style={{ color: "var(--acid)" }} />
                   <h3 className="font-bold text-base">
                     <BL human="Create GitHub Repository" ai="ACTION=create_github_repo" />
                   </h3>
                 </div>
+
+                {/* ── Token / Connect section ── */}
+                <div className="flex flex-col gap-2">
+                  <label className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: tokenConnected ? "var(--success)" : "var(--amber, #ffb454)" }}>
+                    <KeyIcon size={12} />
+                    <BL human={tokenConnected ? "GitHub connected" : "Connect GitHub"} ai={`field=github_pat | connected=${tokenConnected}`} />
+                    {githubUserQuery.isFetching && <Loader2Icon size={11} className="animate-spin" style={{ color: "var(--ink-faint)" }} />}
+                  </label>
+
+                  {tokenConnected && githubUserQuery.data ? (
+                    /* Connected identity pill */
+                    <div
+                      className="flex items-center justify-between rounded-xl px-3 py-2"
+                      style={{ background: "rgba(0,230,118,0.08)", border: "1px solid rgba(0,230,118,0.25)" }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <img
+                          src={githubUserQuery.data.user.avatarUrl}
+                          alt={githubUserQuery.data.user.login}
+                          className="w-6 h-6 rounded-full"
+                        />
+                        <div>
+                          <div className="text-xs font-bold" style={{ color: "var(--success)" }}>
+                            @{githubUserQuery.data.user.login}
+                          </div>
+                          {githubUserQuery.data.user.name && (
+                            <div className="text-[10px]" style={{ color: "var(--ink-faint)" }}>{githubUserQuery.data.user.name}</div>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        className="text-[10px] font-semibold"
+                        style={{ color: "var(--ink-faint)" }}
+                        onClick={() => {
+                          setGithubToken("");
+                          setTokenConnected(false);
+                          setRepoOwner("");
+                          sessionStorage.removeItem("sandwich_github_pat");
+                        }}
+                      >
+                        <BL human="Change" ai="action=change_token" />
+                      </button>
+                    </div>
+                  ) : (
+                    /* Token input */
+                    <>
+                      <input
+                        type="password"
+                        className="w-full rounded-lg px-3 py-2 text-sm font-mono transition-all"
+                        style={{
+                          background: "var(--bg)",
+                          border: `1px solid ${tokenError ? "var(--coral-dark, #ff6b6b)" : githubToken && isTokenValid ? "var(--success)" : "var(--amber, #ffb454)"}`,
+                          color: "var(--ink)",
+                          outline: "none",
+                        }}
+                        placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
+                        value={githubToken}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setGithubToken(val);
+                          setTokenConnected(false);
+                          setRepoOwner("");
+                          if (val) {
+                            setTokenError(validateToken(val));
+                            sessionStorage.setItem("sandwich_github_pat", val);
+                          } else {
+                            setTokenError(null);
+                            sessionStorage.removeItem("sandwich_github_pat");
+                          }
+                        }}
+                        autoFocus={showTokenInput}
+                      />
+                      {tokenError && (
+                        <p className="text-xs flex items-center gap-1" style={{ color: "var(--coral-dark, #ff6b6b)" }}>
+                          <AlertTriangleIcon size={11} />{tokenError}
+                        </p>
+                      )}
+                      {githubToken && isTokenValid && !tokenError && !githubUserQuery.isFetching && (
+                        <p className="text-xs flex items-center gap-1" style={{ color: "var(--success)" }}>
+                          <CheckCircleIcon size={11} />
+                          <BL human="Token format looks valid — verifying with GitHub…" ai="token_format=valid | status=verifying" />
+                        </p>
+                      )}
+                      <p className="text-[10px]" style={{ color: "var(--ink-faint)" }}>
+                        <BL
+                          human="Needs repo scope. Stored in session only, never sent to our servers."
+                          ai="TOKEN_SCOPE=repo | STORAGE=session_only"
+                        />
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {/* ── Repo name ── */}
                 <div className="flex flex-col gap-2">
                   <label className="text-xs font-semibold" style={{ color: "var(--ink-dim)" }}>
                     <BL human="Repository name" ai="field=repo_name" />
@@ -787,7 +906,46 @@ export default function Step7Done() {
                     value={repoName}
                     onChange={(e) => setRepoName(e.target.value)}
                   />
+                  {repoName && (
+                    <p className="text-[10px] font-mono" style={{ color: "var(--ink-faint)" }}>
+                      {repoOwner || "<owner>"}/{repoName || config.projectName.toLowerCase().replace(/\s+/g, "-")}
+                    </p>
+                  )}
                 </div>
+
+                {/* ── Owner selector ── */}
+                <div className="flex flex-col gap-2">
+                  <label className="text-xs font-semibold" style={{ color: "var(--ink-dim)" }}>
+                    <BL human="Owner" ai="field=repo_owner" />
+                  </label>
+                  {tokenConnected && githubUserQuery.data ? (
+                    <select
+                      value={repoOwner}
+                      onChange={(e) => setRepoOwner(e.target.value)}
+                      className="w-full rounded-lg px-3 py-2 text-sm"
+                      style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink)" }}
+                    >
+                      <option value={githubUserQuery.data.user.login}>
+                        @{githubUserQuery.data.user.login} (personal)
+                      </option>
+                      {githubUserQuery.data.orgs.map((org) => (
+                        <option key={org.login} value={org.login}>
+                          {org.login} (org)
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className="w-full rounded-lg px-3 py-2 text-sm font-mono"
+                      style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink-faint)" }}
+                      placeholder="Connect GitHub to select owner"
+                      value={repoOwner}
+                      onChange={(e) => setRepoOwner(e.target.value)}
+                    />
+                  )}
+                </div>
+
+                {/* ── Visibility ── */}
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
@@ -799,6 +957,18 @@ export default function Step7Done() {
                     <BL human="Private repository" ai="visibility=private" />
                   </span>
                 </label>
+
+                {/* ── Preview path ── */}
+                {(repoOwner || githubUserQuery.data?.user.login) && (
+                  <div
+                    className="rounded-xl px-3 py-2 text-xs font-mono"
+                    style={{ background: "var(--bg)", border: "1px solid var(--line)", color: "var(--ink-faint)" }}
+                  >
+                    github.com/<span style={{ color: "var(--acid)" }}>{repoOwner || githubUserQuery.data?.user.login}</span>/<span style={{ color: "var(--acid)" }}>{repoName || config.projectName.toLowerCase().replace(/\s+/g, "-")}</span>
+                  </div>
+                )}
+
+                {/* ── Actions ── */}
                 <div className="flex gap-2">
                   <button
                     onClick={() => setShowRepoModal(false)}
@@ -808,24 +978,20 @@ export default function Step7Done() {
                   </button>
                   <button
                     onClick={() => {
-                      // Validate token format before submitting
-                      if (showTokenInput && githubToken) {
+                      if (githubToken) {
                         const err = validateToken(githubToken);
-                        if (err) {
-                          setTokenError(err);
-                          return;
-                        }
+                        if (err) { setTokenError(err); return; }
                       }
                       createRepoMutation.mutate({
                         buildId: activeBuildId!,
                         repoName: repoName || undefined,
                         isPrivate: repoPrivate,
                         githubToken: githubToken || undefined,
+                        repoOwner: repoOwner || undefined,
                       });
                     }}
-                    disabled={createRepoMutation.isPending || (showTokenInput && !!tokenError)}
+                    disabled={createRepoMutation.isPending || !!tokenError || githubUserQuery.isFetching}
                     className="btn-yellow flex-1 text-sm flex items-center justify-center gap-1.5 disabled:opacity-60"
-                    style={{ position: "relative" }}
                   >
                     {createRepoMutation.isPending ? (
                       <>
@@ -840,61 +1006,12 @@ export default function Step7Done() {
                     )}
                   </button>
                 </div>
-                {showTokenInput ? (
-                  <div className="flex flex-col gap-2">
-                    <label className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: "var(--amber, #ffb454)" }}>
-                      <KeyIcon size={12} />
-                      <BL human="GitHub Personal Access Token" ai="field=github_pat" />
-                    </label>
-                    <input
-                      type="password"
-                      className="w-full rounded-lg px-3 py-2 text-sm font-mono transition-all"
-                      style={{
-                        background: "var(--bg)",
-                        border: `1px solid ${tokenError ? "var(--coral-dark, #ff6b6b)" : githubToken && isTokenValid ? "var(--success)" : "var(--amber, #ffb454)"}`,
-                        color: "var(--ink)",
-                        outline: "none",
-                      }}
-                      placeholder="ghp_xxxxxxxxxxxxxxxxxxxx"
-                      value={githubToken}
-                      onChange={(e) => {
-                        const val = e.target.value;
-                        setGithubToken(val);
-                        // Validate on change (only show error once user has typed something)
-                        if (val) {
-                          setTokenError(validateToken(val));
-                          sessionStorage.setItem("sandwich_github_pat", val);
-                        } else {
-                          setTokenError(null);
-                          sessionStorage.removeItem("sandwich_github_pat");
-                        }
-                      }}
-                      autoFocus
-                    />
-                    {tokenError && (
-                      <p className="text-xs flex items-center gap-1" style={{ color: "var(--coral-dark, #ff6b6b)" }}>
-                        <AlertTriangleIcon size={11} />
-                        {tokenError}
-                      </p>
-                    )}
-                    {githubToken && isTokenValid && !tokenError && (
-                      <p className="text-xs flex items-center gap-1" style={{ color: "var(--success)" }}>
-                        <CheckCircleIcon size={11} />
-                        <BL human="Token format looks valid" ai="token_format=valid" />
-                      </p>
-                    )}
-                    <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
-                      <BL
-                        human="Used only for this request, stored in session only. Needs repo scope."
-                        ai="TOKEN_SCOPE=repo | STORAGE=session_only | PERSISTED=false"
-                      />
-                    </p>
-                  </div>
-                ) : (
-                  <p className="text-xs" style={{ color: "var(--ink-faint)" }}>
+
+                {!tokenConnected && !githubToken && (
+                  <p className="text-[10px] text-center" style={{ color: "var(--ink-faint)" }}>
                     <BL
-                      human="Uses GITHUB_TOKEN env var. Set GITHUB_ORG to create under an org."
-                      ai="REQUIRES=GITHUB_TOKEN | OPTIONAL=GITHUB_ORG | ADAPTER=server/adapters/github.ts"
+                      human="No token? Uses GITHUB_TOKEN env var if set on the server."
+                      ai="FALLBACK=GITHUB_TOKEN_ENV | ADAPTER=server/adapters/github.ts"
                     />
                   </p>
                 )}
