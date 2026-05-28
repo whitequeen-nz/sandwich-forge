@@ -25,6 +25,7 @@ interface WizardContextValue {
   maxReached: WizardStep;
   config: WizardConfig;
   activeBuildId: number | null;
+  showingGallery: boolean;
 
   goTo: (step: WizardStep) => void;
   next: () => void;
@@ -45,6 +46,7 @@ interface WizardContextValue {
   setActiveBuildId: (id: number | null) => void;
   resetWizard: () => void;
   loadConfig: (config: WizardConfig) => void;
+  skipGallery: () => void;
 }
 
 const WizardContext = createContext<WizardContextValue>({} as WizardContextValue);
@@ -54,6 +56,7 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
   const [maxReached, setMaxReached] = useState<WizardStep>(0);
   const [config, setConfig] = useState<WizardConfig>(defaultWizardConfig());
   const [activeBuildId, setActiveBuildId] = useState<number | null>(null);
+  const [showingGallery, setShowingGallery] = useState(true);
 
   const goTo = useCallback(
     (s: WizardStep) => {
@@ -66,10 +69,14 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
   );
 
   const next = useCallback(() => {
+    if (showingGallery) {
+      setShowingGallery(false);
+      return;
+    }
     const ns = Math.min(step + 1, 7) as WizardStep;
     setStep(ns);
     if (ns > maxReached) setMaxReached(ns);
-  }, [step, maxReached]);
+  }, [step, maxReached, showingGallery]);
 
   const back = useCallback(() => {
     setStep((s) => Math.max(s - 1, 0) as WizardStep);
@@ -151,12 +158,18 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
     setStep(0);
     setMaxReached(0);
     setActiveBuildId(null);
+    setShowingGallery(true);
   }, []);
 
   const loadConfig = useCallback((cfg: WizardConfig) => {
     setConfig(cfg);
-    setStep(5);
-    setMaxReached(5);
+    // When loading from gallery, land on Mode (step 0) so user can review/adjust
+    setStep(0);
+    setMaxReached(0);
+  }, []);
+
+  const skipGallery = useCallback(() => {
+    setShowingGallery(false);
   }, []);
 
   return (
@@ -169,6 +182,8 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
         goTo,
         next,
         back,
+        showingGallery,
+        skipGallery,
         setMode,
         setStack,
         toggleFeature,

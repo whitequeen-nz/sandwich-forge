@@ -2,10 +2,10 @@ import { useWizard, WIZARD_STEPS, type WizardStep } from "@/contexts/WizardConte
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import BilingualToggle from "@/components/BilingualToggle";
 import { estimateMonthlyCost } from "@/lib/wizardData";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, ChevronLeftIcon } from "lucide-react";
 
 export default function WizardLayout({ children }: { children: React.ReactNode }) {
-  const { step, maxReached, config, goTo } = useWizard();
+  const { step, maxReached, config, goTo, resetWizard } = useWizard();
   const { mode } = useBilingual();
   const { total, breakdown } = estimateMonthlyCost(config);
 
@@ -42,6 +42,14 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={resetWizard}
+            className="btn-ghost flex items-center gap-1 text-xs"
+            title="Back to gallery"
+          >
+            <ChevronLeftIcon size={13} />
+            <BL human="Gallery" ai="gallery" />
+          </button>
           <span
             className="pill text-xs hidden sm:flex"
             style={{ fontFamily: "DM Mono, monospace" }}

@@ -53,6 +53,10 @@
   --acid-deep: #fcb900;
   --acid-light: #fff4c4;
   --acid-dark: #746019;
+  --acid-faint: #fffbe6;
+
+  /* Surface alias */
+  --surface: #f7f8fa;
 
   --teal: #0fbcb0;
   --teal-light: #c3faf5;

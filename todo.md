@@ -95,3 +95,15 @@
 - [x] Vitest: wizard config validation (empty name rejected)
 - [x] Vitest: auth.logout clears cookie
 - [x] Save checkpoint
+
+## Recipe Gallery (new feature)
+- [x] Screen -1 — Recipe Gallery (shown before Mode selection)
+  - [x] 9 pre-built sandwich recipes: SaaS Starter, AI Chat App, E-commerce, API-only Microservice, Marketing Site, Dev Tool CLI, Mobile Backend, Real-time Collaboration, AI Agent Platform
+  - [x] Each recipe card: name, emoji, tagline, stack badges, feature tags, estimated cost, difficulty badge
+  - [x] "Start from scratch" option to skip gallery and go straight to Mode
+  - [x] Recipe selection auto-fills entire WizardContext config and advances to Mode screen
+  - [x] Search/filter bar to filter recipes by tag (frontend, backend, AI, commerce, etc.)
+  - [x] Bilingual toggle on gallery screen
+- [x] Update WizardContext to accept a full config preset
+- [x] Update WizardLayout stepper with back-to-gallery button
+- [x] Update Home.tsx routing to show gallery first

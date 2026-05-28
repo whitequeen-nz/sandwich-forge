@@ -1,5 +1,6 @@
 import { useWizard } from "@/contexts/WizardContext";
 import WizardLayout from "@/components/WizardLayout";
+import StepGallery from "./wizard/StepGallery";
 import Step0Mode from "./wizard/Step0Mode";
 import Step1Stack from "./wizard/Step1Stack";
 import Step2Features from "./wizard/Step2Features";
@@ -21,7 +22,11 @@ const STEPS = [
 ];
 
 export default function Home() {
-  const { step } = useWizard();
+  const { step, showingGallery } = useWizard();
+
+  // Gallery is the entry point — shown before the wizard steps
+  if (showingGallery) return <StepGallery />;
+
   const StepComponent = STEPS[step] ?? Step0Mode;
 
   // Build console and Done screen have their own full-page layout
