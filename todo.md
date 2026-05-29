@@ -288,3 +288,10 @@
 - [x] Add devops stage to BUILD_STAGES in wizardData.ts
 - [x] Add devops to BuildStatus union type in Step6Build.tsx
 - [x] Update STATUS_TO_STAGE_IDX in Step6Build.tsx for devops stage
+
+## Agent Persona Absorption — Batch 2
+
+- [x] Orchestrator: absorb AgentsOrchestrator pipeline-state tracking, quality-trend analysis, context-aware spawning, max-3-retry-then-escalate, completion summary template
+- [x] Frontend agent: absorb Frontend Developer virtualization patterns, PWA/offline, micro-frontend awareness, RUM integration, Lighthouse 90+ targets, advanced ARIA
+- [x] Architect prompt: absorb AI Engineer MLOps stack selection — when AI/ML features selected, generate ml/ scaffold stubs (models/, pipelines/, monitoring/, bias-testing, vector DB config, RAG pipeline)
+- [x] agentScaffold.ts docs/architecture.md: follow Codebase Onboarding Engineer 3-level orientation map (1-line → 5-min → deep dive with entry points table, key boundaries, code flow traces)

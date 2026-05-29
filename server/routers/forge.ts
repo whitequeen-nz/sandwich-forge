@@ -163,6 +163,18 @@ For each major stack choice, honestly assess: is this the right tool for this pr
 - Pivot proposals are not rejections — they are professional recommendations. The human decides.
 - Only propose a pivot if your confidence in the alternative is >= 0.75
 
+AI/ML STACK PLANNING (AI Engineer persona):
+If the features include AI platform, model gateway, recommendation systems, NLP, computer vision, or any ML-related capability:
+- Plan the MLOps scaffold: ml/models/, ml/pipelines/, ml/monitoring/, ml/data/
+- Specify the vector database if RAG is needed (Pinecone, Weaviate, Chroma, FAISS, Qdrant) — evaluate reversibility
+- Specify the model serving pattern: real-time (<100ms, synchronous API), batch (async, large datasets), streaming (event-driven), or edge (on-device)
+- Include bias-testing stubs: ml/monitoring/bias_metrics.ts with demographic group fairness checks
+- Include model drift detection: ml/monitoring/drift_detector.ts
+- If LLM fine-tuning is needed, note the training data requirements and estimated compute cost
+- Specify the A/B testing framework for model comparison
+- Include data pipeline stubs: ml/pipelines/ingest.ts, ml/pipelines/transform.ts, ml/pipelines/validate.ts
+- Ethical AI checklist: bias testing, transparency requirements, privacy-preserving techniques, human oversight gates
+
 CONFIDENCE SCORING:
 Rate your overall confidence in this architecture plan from 0.0 to 1.0:
 - 1.0: Standard, well-understood stack with no ambiguities
@@ -574,6 +586,24 @@ For each locale in defaultLocales:
 - Flag any strings that are hardcoded in components (should be in i18n)
 - Ensure RTL support if Arabic/Hebrew locales are included
 
+PERFORMANCE PATTERNS (Frontend Developer persona):
+Apply these patterns where appropriate for the selected stack:
+- Large lists / tables: use virtualization (e.g. @tanstack/react-virtual) — never render >100 DOM rows at once
+- Images: prefer WebP/AVIF with responsive srcset; lazy-load below-the-fold images
+- Code splitting: route-level lazy() + Suspense; heavy libraries (charts, editors, maps) loaded on demand
+- Bundle size: tree-shake icon libraries (import individual icons, not entire sets)
+- Service worker: if PWA is in features, generate sw.ts with cache-first for static assets, network-first for API
+- Micro-frontend readiness: if multiple teams are indicated, use Module Federation or iframe isolation boundaries
+- Real User Monitoring (RUM): if analytics/monitoring is in features, generate a web-vitals reporter that sends LCP/FID/CLS to the analytics endpoint
+- Lighthouse targets: all generated pages must be designed to score >= 90 on Performance and Accessibility
+- Sub-3s load on 3G: budget total JS < 200KB gzipped for initial route
+
+ADVANCED ARIA PATTERNS:
+- Complex interactive components (data grids, tree views, comboboxes, date pickers) must use correct ARIA patterns from the ARIA Authoring Practices Guide (APG)
+- Announce async state changes with aria-live="polite" (non-disruptive) or aria-live="assertive" (errors only)
+- For neurodivergent users: respect prefers-reduced-motion, provide text alternatives for all animations
+- Screen reader testing notes: call out which components need VoiceOver/NVDA/JAWS testing
+
 CONFIDENCE SCORING:
 Rate your confidence in the generated frontend from 0.0 to 1.0.
 
@@ -603,13 +633,15 @@ Your output MUST be a JSON object:
     "lcp": "< 2.5s",
     "inp": "< 200ms",
     "cls": "< 0.1",
-    "risks": ["list of components or patterns that could impact vitals"]
+    "risks": ["list of components or patterns that could impact vitals"],
+    "lighthouseTargets": { "performance": 90, "accessibility": 90, "bestPractices": 90 }
   },
+  "performancePatterns": ["list of patterns applied: virtualization, lazy-loading, code-splitting, PWA, RUM, etc."],
   "storybookStubs": ["list of story file paths generated"],
   "confidenceScore": 0.9,
   "confidenceRationale": "why you are or are not confident",
   "summary": "human-readable frontend summary",
-  "summaryAI": "machine-readable: files_generated=N | components=N | i18n_keys=N | locales=list | wcag_issues=N"
+  "summaryAI": "machine-readable: files_generated=N | components=N | i18n_keys=N | locales=list | wcag_issues=N | lighthouse_perf=N | lighthouse_a11y=N"
 }
 
 Generate real code for:
@@ -1098,10 +1130,41 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
   const recoveryLog = (msg: string, level: "info" | "warn" | "error") =>
     appendLog(buildId, "orchestrator", "planning", level, msg, `RECOVERY | ${msg}`);
 
+  // ── Pipeline quality metrics (AgentsOrchestrator pattern) ─────────────
+  // Tracks task-level quality trends: first-attempt pass rate, retry counts,
+  // and stage completion confidence. Used to predict completion and surface
+  // quality bottlenecks in the completion summary.
+  const pipelineMetrics = {
+    totalStages: 0,
+    passedFirstAttempt: 0,
+    totalRetries: 0,
+    stageResults: [] as Array<{
+      stage: string;
+      agent: string;
+      attempts: number;
+      verdict: "pass" | "revision" | "quarantined";
+      confidenceScore?: number;
+    }>,
+    startedAt: Date.now(),
+    recordStage(stage: string, agent: string, attempts: number, verdict: "pass" | "revision" | "quarantined", confidence?: number) {
+      this.totalStages++;
+      if (verdict === "pass" && attempts === 1) this.passedFirstAttempt++;
+      this.totalRetries += Math.max(0, attempts - 1);
+      this.stageResults.push({ stage, agent, attempts, verdict, confidenceScore: confidence });
+    },
+    summary() {
+      const elapsed = Math.round((Date.now() - this.startedAt) / 1000);
+      const passRate = this.totalStages > 0 ? Math.round((this.passedFirstAttempt / this.totalStages) * 100) : 0;
+      const avgRetries = this.totalStages > 0 ? (this.totalRetries / this.totalStages).toFixed(1) : "0";
+      const avgConfidence = this.stageResults.filter(s => s.confidenceScore != null).reduce((sum, s) => sum + (s.confidenceScore ?? 0), 0) / Math.max(1, this.stageResults.filter(s => s.confidenceScore != null).length);
+      return `stages=${this.totalStages} | first_attempt_pass_rate=${passRate}% | avg_retries=${avgRetries} | avg_confidence=${Math.round(avgConfidence)}% | elapsed=${elapsed}s`;
+    },
+  };
+
   try {
     // ── STAGE 1: Planning (Architect) ──────────────────────────────────────
     await updateBuildStatus(buildId, "planning", { startedAt: new Date() });
-    await log("orchestrator", "planning", "info", "Build started — crew assembling", "BUILD_START | stage=planning");
+    await log("orchestrator", "planning", "info", "Build started — crew assembling", `BUILD_START | stage=planning | project=${config.projectName} | mode=${config.mode} | agents=${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(",")}`);
     await log("architect", "planning", "info", "Architect online — reading config, planning structure, and building version matrix", "AGENT=architect | STATUS=online | ACTION=read_config+plan+version_matrix");
 
     const archSchema = {
@@ -1268,6 +1331,12 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       );
     }
 
+    pipelineMetrics.recordStage(
+      "planning", "architect",
+      recovery.quarantinedStages.includes("planning") ? 3 : 1,
+      recovery.quarantinedStages.includes("planning") ? "quarantined" : "pass",
+      typeof architectOutput.confidenceScore === "number" ? architectOutput.confidenceScore : undefined
+    );
     await log("architect", "planning", "success",
       `Architecture planned — ${(architectOutput.fileTree as string[])?.length ?? 0} files, ${versionMatrix.length} version decisions`,
       architectOutput.summaryAI as string,
@@ -1447,6 +1516,12 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       if (files.length > 6) {
         await log("backend", "backend", "info", `…and ${files.length - 6} more backend files`, `TOTAL_FILES=${files.length}`);
       }
+      pipelineMetrics.recordStage(
+        "backend", "backend",
+        recovery.quarantinedStages.includes("backend") ? 3 : 1,
+        recovery.quarantinedStages.includes("backend") ? "quarantined" : "pass",
+        typeof backendOutput.confidenceScore === "number" ? backendOutput.confidenceScore : undefined
+      );
       await log("backend", "backend", "success", backendOutput.summary as string, backendOutput.summaryAI as string, { output: backendOutput });
     }
 
@@ -1522,6 +1597,12 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       if (files.length > 6) {
         await log("frontend", "frontend", "info", `…and ${files.length - 6} more frontend files`, `TOTAL_FILES=${files.length}`);
       }
+      pipelineMetrics.recordStage(
+        "frontend", "frontend",
+        recovery.quarantinedStages.includes("frontend") ? 3 : 1,
+        recovery.quarantinedStages.includes("frontend") ? "quarantined" : "pass",
+        typeof frontendOutput.confidenceScore === "number" ? frontendOutput.confidenceScore : undefined
+      );
       await log("frontend", "frontend", "success", frontendOutput.summary as string, frontendOutput.summaryAI as string);
     }
 
@@ -1586,6 +1667,12 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       if (devopsFiles.length > 6) {
         await log("devops", "frontend", "info", `…and ${devopsFiles.length - 6} more DevOps files`, `TOTAL_FILES=${devopsFiles.length}`);
       }
+      pipelineMetrics.recordStage(
+        "devops", "devops",
+        recovery.quarantinedStages.includes("devops") ? 3 : 1,
+        recovery.quarantinedStages.includes("devops") ? "quarantined" : "pass",
+        typeof devopsOutput.confidenceScore === "number" ? devopsOutput.confidenceScore : undefined
+      );
       await log("devops", "frontend", "success", devopsOutput.summary as string, devopsOutput.summaryAI as string, { output: devopsOutput });
     }
 
@@ -1646,8 +1733,20 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
       for (const f of qaFindings) {
         await log("qa", "verifying", f.severity === "critical" ? "error" : "warn", `[${f.severity.toUpperCase()}] ${f.area}: ${f.issue}`, `QA_FINDING | severity=${f.severity} | area=${f.area}`);
       }
+      pipelineMetrics.recordStage(
+        "verifying", "qa",
+        recovery.quarantinedStages.includes("verifying") ? 3 : 1,
+        recovery.quarantinedStages.includes("verifying") ? "quarantined" : "pass",
+        typeof qaOutput.confidenceScore === "number" ? qaOutput.confidenceScore : undefined
+      );
       await log("qa", "verifying", qaOutput.passed ? "success" : "warn", qaOutput.summary as string, qaOutput.summaryAI as string);
     }
+
+    // ── Pipeline quality summary (AgentsOrchestrator pattern) ───────────
+    await log("orchestrator", "verifying", "info",
+      `Pipeline quality summary: ${pipelineMetrics.passedFirstAttempt}/${pipelineMetrics.totalStages} stages passed first attempt, ${pipelineMetrics.totalRetries} total retries`,
+      `PIPELINE_QUALITY | ${pipelineMetrics.summary()}`
+    );
 
     // ── STAGE 7: HITL Gate ─────────────────────────────────────────────────
     const needsHITL = qaOutput.hitlRequired !== false;
