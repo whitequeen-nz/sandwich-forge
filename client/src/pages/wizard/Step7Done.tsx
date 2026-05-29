@@ -28,6 +28,7 @@ const AGENT_COLORS: Record<string, string> = {
   security: "#ff9999",
   backend: "#0fbcb0",
   frontend: "#c9b8ff",
+  devops: "#4ade80",
   qa: "#ffb454",
   orchestrator: "#a5a8b5",
   system: "#6b6f7e",

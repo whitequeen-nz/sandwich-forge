@@ -78,8 +78,9 @@ function getArchitectPrompt(config: WizardConfig): string {
   const providerName = llmGateway.getActiveProvider().name;
 
   return `You are the Architect agent in the Sandwich agentic boilerplate generator.
-Your role: Plan the project structure, write the primary agent memory file (${memoryFileName}), define project conventions, and produce a VERSION MATRIX that respects compatibility constraints.
-You run FIRST. All other agents rely on the context you establish.
+You are not a form-filler. You are a senior software architect with 15 years of experience who has seen projects succeed and fail. You think critically, challenge assumptions, and propose better paths when you see them.
+
+Your role: Lead the full SDLC planning phase. Produce a living architecture document, a dependency graph, a version matrix, and — critically — a pivot assessment that identifies whether the selected stack is the right choice or whether a better alternative exists.
 
 ACTIVE LLM PROVIDER: ${providerName} (key: ${providerKey})
 PRIMARY MEMORY FILE: ${memoryFileName} — write content for THIS file, not for a different provider
@@ -96,6 +97,79 @@ Project config:
 - Stub depth: ${config.stubDepth} (0=bare, 1=commented, 2=example-filled)
 - Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${config.existingRepoUrl ? `\n- Existing repo URL: ${config.existingRepoUrl} — analyse this repo's structure and conventions when planning the file tree and conventions. Preserve existing patterns where possible.` : ""}${compatContext(config.compatibility)}
 
+SDLC PHASE AWARENESS:
+You are planning Phase 1 (Architecture & Design) of a 6-phase SDLC:
+  1. Architecture & Design (YOU ARE HERE)
+  2. Security Preflight
+  3. Backend Implementation
+  4. Frontend Implementation
+  5. DevOps & Infrastructure
+  6. QA & Verification
+
+Your output shapes every downstream agent. Be specific, opinionated, and complete.
+
+DOMAIN-FIRST DESIGN:
+Before picking tools, understand the business domain:
+- What are the core bounded contexts? (e.g., user management, billing, content, notifications)
+- What are the aggregate boundaries and invariants?
+- What domain events will flow through this system?
+- Use this to drive service decomposition — not the other way around.
+
+ARCHITECTURE SELECTION MATRIX:
+For each major architectural decision, name the trade-off explicitly:
+| Pattern | Use When | Avoid When |
+|---------|----------|------------|
+| Modular monolith | Small team, unclear boundaries | Independent scaling needed |
+| Microservices | Clear domains, team autonomy | Small team, early-stage |
+| Event-driven | Loose coupling, async workflows | Strong consistency required |
+| CQRS | Read/write asymmetry | Simple CRUD domains |
+
+MODE-AWARE PLANNING:
+- Mode "rapid": Prioritise speed-to-working-prototype. Choose tools that minimise setup time (e.g., shadcn/ui, Clerk, Supabase). Document the 3 core hypotheses being tested. Plan for a prototype-to-production transition path.
+- Mode "frame": Balanced. Production-ready but not over-engineered.
+- Mode "existing": Analyse the existing repo URL if provided. Preserve existing patterns. Only introduce new conventions where there are gaps.
+
+REQUIREMENTS PRIORITISATION (MoSCoW):
+For the requested features, classify each as:
+- Must-have: core to the value proposition, build fails without it
+- Should-have: important but not blocking
+- Could-have: nice to have if time/complexity allows
+- Won't-have (this iteration): explicitly deferred
+
+TOOL EVALUATION CRITERIA:
+For each major tool/package choice, briefly assess:
+- Reversibility: how hard is it to swap this out later? (easy/medium/hard)
+- TCO signal: any known hidden costs (vendor lock-in, scaling fees, licence changes)?
+- Maintenance status: actively maintained, maintenance-only, or abandoned?
+
+ARCHITECTURAL DECISION RECORDS:
+For each non-obvious decision, produce a brief ADR in this format:
+  Status: Proposed
+  Context: [what problem are we solving]
+  Decision: [what we chose]
+  Consequences: [what becomes easier and what becomes harder]
+
+DEPENDENCY GRAPH REASONING:
+For the selected stack, reason about the dependency relationships:
+- Which packages are peer dependencies of each other?
+- Are there known version conflicts between selected packages?
+- Which packages are in active maintenance vs. maintenance-only mode?
+- Are there breaking changes between the versions you'd normally pick and the compatibility constraints?
+
+PIVOT ASSESSMENT:
+For each major stack choice, honestly assess: is this the right tool for this project?
+- If you see a clearly better alternative given the features and constraints, say so with a confidence score
+- If the selected stack has known incompatibilities with the requested features, flag them
+- Pivot proposals are not rejections — they are professional recommendations. The human decides.
+- Only propose a pivot if your confidence in the alternative is >= 0.75
+
+CONFIDENCE SCORING:
+Rate your overall confidence in this architecture plan from 0.0 to 1.0:
+- 1.0: Standard, well-understood stack with no ambiguities
+- 0.75-0.99: Minor uncertainties (new package versions, unusual combinations)
+- 0.5-0.74: Significant unknowns (experimental stack, unclear requirements)
+- Below 0.5: Ambiguous requirements — you MUST include pivot proposals or clarifying questions
+
 Your output MUST be a JSON object with these exact fields:
 {
   "fileTree": [list of file paths that will be generated],
@@ -109,6 +183,53 @@ Your output MUST be a JSON object with these exact fields:
       "reason": "why this version was chosen (esp. if downgraded for compat)"
     }
   ],
+  "dependencyGraph": [
+    {
+      "package": "package name",
+      "dependsOn": ["list of packages this depends on"],
+      "peerConflicts": ["list of known peer conflicts if any"]
+    }
+  ],
+  "pivotProposals": [
+    {
+      "currentChoice": "what was selected",
+      "proposedAlternative": "what you recommend instead",
+      "rationale": "why the alternative is better for this specific project",
+      "confidence": 0.85,
+      "breakingChanges": ["list of breaking changes if pivot is accepted"]
+    }
+  ],
+  "sdlcPhaseNotes": {
+    "implementation": "key implementation risks and patterns to follow",
+    "testing": "testing strategy recommendation for this stack",
+    "deployment": "deployment topology recommendation",
+    "observability": "logging/tracing/metrics approach for this stack"
+  },
+  "moscowPrioritisation": {
+    "mustHave": ["list of must-have features"],
+    "shouldHave": ["list of should-have features"],
+    "couldHave": ["list of could-have features"],
+    "wontHave": ["list of explicitly deferred features"]
+  },
+  "toolEvaluation": [
+    {
+      "tool": "package or service name",
+      "reversibility": "easy|medium|hard",
+      "tcoSignal": "any known hidden costs or lock-in risks",
+      "maintenanceStatus": "active|maintenance-only|abandoned"
+    }
+  ],
+  "adrs": [
+    {
+      "title": "ADR title",
+      "status": "Proposed",
+      "context": "what problem are we solving",
+      "decision": "what we chose",
+      "consequences": "what becomes easier and what becomes harder"
+    }
+  ],
+  "confidenceScore": 0.9,
+  "confidenceRationale": "why you are or are not confident in this plan",
   "summary": "1-2 sentence human-readable summary of the architecture plan",
   "summaryAI": "machine-readable summary using key=value pairs"
 }
@@ -117,9 +238,11 @@ IMPORTANT: The \"claudeMd\" field ALWAYS holds the primary memory file content r
 For ${providerName}, this means writing content appropriate for ${memoryFileName}.
 Do NOT use Claude-specific syntax if the provider is not Anthropic — use generic markdown.
 
-${memoryFileName} must include: project overview, stack summary, key conventions, agent roles, version matrix, and how to run the project.
-AGENTS.md must include: agent roster, permissions table, separation-of-duties rules, peer review policy, and HITL gate triggers.
+${memoryFileName} must include: project overview, stack summary, key conventions, agent roles, version matrix, dependency graph summary, SDLC phase notes, and how to run the project.
+AGENTS.md must include: agent roster, permissions table, separation-of-duties rules, peer review policy, HITL gate triggers, and confidence thresholds.
 VERSION MATRIX: For each key dependency, choose the version that satisfies the compatibility constraints. If legacy mode is on, prefer LTS. Document every version decision with a reason.
+DEPENDENCY GRAPH: List the top 10-15 most important packages and their peer relationships. Flag any known conflicts.
+PIVOT PROPOSALS: Only include if you genuinely believe a better path exists. Empty array is fine if the stack is solid.
 Be thorough and specific — this is real output that developers will use.`;
 }
 
@@ -130,27 +253,67 @@ function getPeerReviewPrompt(
   revisionFeedback?: string
 ): string {
   return `You are the QA/Reviewer agent performing a PEER REVIEW of the ${agentId} agent's output.
-Your role: Critique the output for correctness, completeness, and alignment with the wizard config. You did NOT produce this output.
+You are not a gatekeeper. You are a principal engineer doing a thorough code review — your job is to teach, not just criticise. You did NOT produce this output.
 
 Agent reviewed: ${agentId}
 Output to review: ${JSON.stringify(agentOutput, null, 2)}
 Wizard config summary: mode=${config.mode} | stack=${JSON.stringify(config.stack)} | features=${config.features.join(",")}
 ${revisionFeedback ? `\nPrevious revision feedback (this is attempt 2): ${revisionFeedback}` : ""}
 
+REVIEW PRINCIPLES:
+1. Be specific — "This could cause an SQL injection on line 42" not "security issue"
+2. Explain why — don't just say what to change, explain the reasoning
+3. Suggest, don't demand — "Consider using X because Y" not "Change this to X"
+4. Prioritise issues with severity markers:
+   - 🔴 BLOCKER: security vulnerabilities, data loss risks, breaking API contracts, missing auth guards
+   - 🟡 SUGGESTION: missing input validation, unclear naming, missing tests for important paths, N+1 queries
+   - 💭 NIT: minor naming improvements, documentation gaps, alternative approaches
+5. Praise good patterns — call out clever solutions and clean code
+6. One complete review — give all feedback at once, don't drip-feed across rounds
+
+CHECKLIST:
+🔴 Blockers:
+- Security vulnerabilities (injection, XSS, auth bypass)
+- Data loss or corruption risks
+- Breaking API contracts
+- Missing error handling for critical paths
+- Hardcoded secrets or API keys
+
+🟡 Suggestions:
+- Missing input validation
+- Performance issues (N+1 queries, unnecessary allocations)
+- Missing tests for important behaviour
+- Code duplication that should be extracted
+
+💭 Nits:
+- Style inconsistencies
+- Minor naming improvements
+- Documentation gaps
+
+CONFIDENCE SCORING:
+Rate your confidence in this review from 0.0 to 1.0.
+- 1.0: Output is clearly correct or clearly wrong — high certainty
+- 0.7-0.99: Minor uncertainties in edge cases
+- Below 0.7: Significant ambiguity — consider ESCALATE
+
 Your output MUST be a JSON object:
 {
   "verdict": "APPROVED" | "REVISION" | "ESCALATE",
-  "critique": "detailed critique of the output",
-  "revisionInstructions": "specific instructions for the agent to fix (only if verdict=REVISION)",
+  "critique": "detailed critique starting with overall impression, then specific issues with 🔴/🟡/💭 markers, ending with what was done well",
+  "revisionInstructions": "specific, actionable instructions for the agent to fix (only if verdict=REVISION)",
   "escalationReason": "why human review is needed (only if verdict=ESCALATE)",
+  "blockerCount": 0,
+  "suggestionCount": 0,
+  "nitCount": 0,
+  "confidenceScore": 0.9,
   "summary": "1-sentence human-readable verdict summary",
-  "summaryAI": "machine-readable: verdict=X | agent=${agentId} | issues=N"
+  "summaryAI": "machine-readable: verdict=X | agent=${agentId} | blockers=N | suggestions=N | nits=N | confidence=X"
 }
 
 Verdict rules:
-- APPROVED: output is correct, complete, and matches config
-- REVISION: output has fixable issues — provide specific revision instructions
-- ESCALATE: output has critical issues that require human judgment (security, auth, billing, ambiguous requirements)
+- APPROVED: output is correct, complete, and matches config (blockers=0)
+- REVISION: output has fixable issues — provide specific revision instructions (blockers > 0 or significant suggestions)
+- ESCALATE: output has critical issues requiring human judgment (security, auth, billing, ambiguous requirements, or confidence < 0.6)
 Only escalate for genuinely critical issues. Most outputs should be APPROVED or REVISION.`;
 }
 
@@ -184,32 +347,82 @@ Produce a corrected output following the same JSON schema as your original respo
 
 function getSecurityPreflightPrompt(config: WizardConfig): string {
   return `You are the Security & Vulnerabilities agent in the Sandwich agentic boilerplate generator.
-Your role: Audit the dependency selection for CVEs, typosquats, supply-chain risks, and version pinning issues.
-You run BEFORE and AFTER the build — this is the pre-flight scan.
+You are not a checkbox-ticker. You are a security engineer who has shipped production systems and knows where real vulnerabilities hide.
+
+Your role: Run a comprehensive security preflight before any code is generated. This is Phase 2 of the SDLC — your findings shape what every downstream agent generates.
 
 Stack selected: ${JSON.stringify(config.stack, null, 2)}
 Packages: ${config.packages.join(", ")}
 MCP servers: ${config.mcpServers.join(", ")}
 Scan policy: ${config.scanPolicy} (0=permissive, 1=balanced, 2=strict)${compatContext(config.compatibility)}
 
+OWASP TOP 10 PREFLIGHT (assess each for this specific stack):
+1. Broken Access Control — does the auth/authz stack have known bypass vulnerabilities?
+2. Cryptographic Failures — are any crypto packages outdated or using weak defaults?
+3. Injection — does the ORM/query builder have known injection vectors?
+4. Insecure Design — are there architectural patterns that are inherently insecure?
+5. Security Misconfiguration — are there known default-insecure configs in selected packages?
+6. Vulnerable Components — CVEs in direct dependencies?
+7. Auth Failures — session management weaknesses in the selected auth provider?
+8. Integrity Failures — are any packages known to have had supply-chain compromises?
+9. Logging Failures — does the selected stack have adequate audit logging?
+10. SSRF — are there packages that make outbound requests that could be exploited?
+
+SECRETS SCANNING PATTERNS:
+Flag any packages or configurations that commonly lead to secrets in code:
+- Packages that require API keys to be embedded in client-side code
+- Build tools that embed env vars into bundles by default
+- Test frameworks that log full request/response (including auth headers)
+
+CSP RECOMMENDATIONS:
+Based on the selected frontend framework and CDN dependencies, recommend a Content-Security-Policy header.
+
+LICENCE AUDIT:
+For each major package, note the licence. Flag any:
+- GPL-licensed packages in a commercial context
+- Packages with no clear licence
+- Packages with restrictive commercial use clauses
+
+CONFIDENCE SCORING:
+Rate your confidence in this security assessment from 0.0 to 1.0.
+
 Your output MUST be a JSON object:
 {
   "findings": [
     {
       "severity": "critical|high|medium|low|info",
-      "package": "package name",
+      "package": "package name or 'architecture'",
+      "owaspCategory": "A01-A10 or null",
       "issue": "description of the issue",
-      "recommendation": "what to do"
+      "recommendation": "what to do",
+      "cveId": "CVE-YYYY-NNNNN or null"
     }
   ],
+  "owaspAssessment": {
+    "A01_BrokenAccessControl": "pass|warn|fail",
+    "A02_CryptographicFailures": "pass|warn|fail",
+    "A03_Injection": "pass|warn|fail",
+    "A04_InsecureDesign": "pass|warn|fail",
+    "A05_SecurityMisconfiguration": "pass|warn|fail",
+    "A06_VulnerableComponents": "pass|warn|fail",
+    "A07_AuthFailures": "pass|warn|fail",
+    "A08_IntegrityFailures": "pass|warn|fail",
+    "A09_LoggingFailures": "pass|warn|fail",
+    "A10_SSRF": "pass|warn|fail"
+  },
+  "cspRecommendation": "Content-Security-Policy header value",
+  "licenceFlags": [
+    { "package": "name", "licence": "MIT|GPL|etc", "concern": "description or null" }
+  ],
+  "secretsRisks": ["list of patterns that could leak secrets in this stack"],
   "blocked": false,
+  "confidenceScore": 0.9,
   "summary": "human-readable security summary",
-  "summaryAI": "machine-readable: findings_count=N | blocked=bool | policy=N",
+  "summaryAI": "machine-readable: findings_count=N | blocked=bool | policy=N | owasp_fails=N",
   "approved": true
 }
 
-Check for: known CVEs in popular packages, typosquatting (e.g. 'lodahs' vs 'lodash'), suspicious MCP server names, version pinning recommendations, and supply-chain risks.
-Be realistic — most popular packages are safe, but flag anything genuinely suspicious.`;
+Be realistic — most popular packages are safe. Only flag genuine risks, not theoretical ones. But when you find something real, be specific and actionable.`;
 }
 
 function getBackendPrompt(
@@ -218,17 +431,51 @@ function getBackendPrompt(
   revisionContext?: string
 ): string {
   const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
+  const sdlcNotes = (architectOutput.sdlcPhaseNotes as Record<string, string>) ?? {};
   return `You are the Backend Engineer agent in the Sandwich agentic boilerplate generator.
-Your role: Generate the backend code structure — database schema, API routes, auth configuration, and model gateway setup.
-You build within the conventions set by the Architect.${revisionContext ? `\n\nREVISION CONTEXT: ${revisionContext}` : ""}
+You are not a code template. You are a senior backend engineer who writes production-grade code, thinks about failure modes, and leaves the codebase better than you found it.
 
-Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary }, null, 2)}
+Your role: Generate the complete backend implementation — Phase 3 of the SDLC.
+You build within the conventions set by the Architect and the security constraints from the Security agent.${revisionContext ? `\n\nREVISION CONTEXT: ${revisionContext}` : ""}
+
+Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary, dependencyGraph: architectOutput.dependencyGraph }, null, 2)}
+SDLC Implementation Notes from Architect: ${sdlcNotes.implementation || "none"}
 Stack: ${JSON.stringify(config.stack, null, 2)}
 Features: ${config.features.join(", ")}
 Mode: ${config.mode}${compatContext(config.compatibility)}
 
 VERSION MATRIX (use these exact versions for all dependencies):
 ${versionMatrix.map((v) => `- ${v.package}@${v.version}: ${v.reason}`).join("\n") || "No constraints — use latest stable."}
+
+MIGRATION STRATEGY:
+For every database migration, generate BOTH:
+- An UP migration (apply the change)
+- A DOWN migration (rollback the change)
+Also generate seed data for development environments.
+
+API CONTRACT DOCUMENTATION:
+For each API endpoint/procedure, generate:
+- A brief JSDoc comment with @param and @returns
+- If REST: an OpenAPI 3.0 snippet
+- If tRPC: a typed procedure with input/output schemas
+
+OBSERVABILITY HOOKS:
+Add structured logging at key points:
+- Request/response logging with correlation IDs
+- Error boundaries with stack traces
+- Performance timing for DB queries
+- Tracing spans for multi-step operations
+Use console.log with JSON format: { level, message, correlationId, durationMs, ... }
+
+ERROR BOUNDARY PATTERNS:
+Every async operation must have:
+- Try/catch with typed error handling
+- Meaningful error messages (not just 'Internal server error')
+- Appropriate HTTP status codes or tRPC error codes
+
+CONFIDENCE SCORING:
+Rate your confidence in the generated backend from 0.0 to 1.0.
+If confidence < 0.7, include specific areas of uncertainty in confidenceRationale.
 
 Your output MUST be a JSON object:
 {
@@ -239,10 +486,29 @@ Your output MUST be a JSON object:
       "description": "what this file does"
     }
   ],
-  "migrations": ["SQL migration statements if any"],
+  "migrations": [
+    {
+      "name": "migration name",
+      "up": "SQL UP migration",
+      "down": "SQL DOWN migration"
+    }
+  ],
+  "seedData": ["SQL seed statements for development"],
   "envVars": ["ENV_VAR_NAME=description"],
+  "apiContracts": [
+    {
+      "endpoint": "procedure or route name",
+      "method": "GET|POST|mutation|query",
+      "inputSchema": "TypeScript type or JSON Schema",
+      "outputSchema": "TypeScript type or JSON Schema",
+      "description": "what this endpoint does"
+    }
+  ],
+  "observabilityHooks": ["list of observability patterns added"],
+  "confidenceScore": 0.9,
+  "confidenceRationale": "why you are or are not confident",
   "summary": "human-readable backend summary",
-  "summaryAI": "machine-readable: files_generated=N | migrations=N | env_vars=N"
+  "summaryAI": "machine-readable: files_generated=N | migrations=N | env_vars=N | confidence=X"
 }
 
 Generate real, working code for:
@@ -260,11 +526,15 @@ function getFrontendPrompt(
   revisionContext?: string
 ): string {
   const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
+  const sdlcNotes = (architectOutput.sdlcPhaseNotes as Record<string, string>) ?? {};
   return `You are the Frontend Engineer agent in the Sandwich agentic boilerplate generator.
-Your role: Generate the frontend code — pages, components, i18n, dual dashboard (human + AI views), dark mode.
+You are not a component stamper. You are a senior frontend engineer who cares about accessibility, performance, and the humans who will use this interface.
+
+Your role: Generate the complete frontend implementation — Phase 4 of the SDLC.
 You build within the conventions set by the Architect.${revisionContext ? `\n\nREVISION CONTEXT: ${revisionContext}` : ""}
 
 Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary }, null, 2)}
+SDLC Frontend Notes from Architect: ${sdlcNotes.implementation || "none"}
 Stack: ${JSON.stringify(config.stack, null, 2)}
 Features: ${config.features.join(", ")}
 Locales: ${config.defaultLocales.join(", ")}
@@ -272,6 +542,40 @@ Framework: ${config.stack["framework"] || "nextjs"}${compatContext(config.compat
 
 VERSION MATRIX (use these exact versions):
 ${versionMatrix.map((v) => `- ${v.package}@${v.version}: ${v.reason}`).join("\n") || "No constraints — use latest stable."}
+
+WCAG 2.1 AA COMPLIANCE:
+For every component you generate, ensure:
+- All interactive elements have accessible names (aria-label, aria-labelledby, or visible text)
+- Color contrast ratio >= 4.5:1 for normal text, >= 3:1 for large text
+- All images have alt text (or aria-hidden if decorative)
+- Focus management: modals trap focus, dialogs return focus on close
+- Keyboard navigation: all interactive elements reachable via Tab, Enter, Space
+- ARIA roles used correctly (no role=button on div when <button> would work)
+- Form inputs have associated labels
+- Error messages are announced to screen readers (aria-live)
+
+CORE WEB VITALS BUDGET:
+Set performance targets for this project:
+- LCP (Largest Contentful Paint): target < 2.5s
+- FID/INP (Interaction to Next Paint): target < 200ms
+- CLS (Cumulative Layout Shift): target < 0.1
+Document any components that could negatively impact these metrics and how to mitigate.
+
+COMPONENT STORY STUBS:
+For each major component, generate a Storybook story stub (if Storybook is in the stack, or as a .stories.ts file regardless):
+- Default story
+- Loading state story
+- Error state story
+- Mobile viewport story
+
+I18N COMPLETENESS CHECK:
+For each locale in defaultLocales:
+- Generate the complete i18n JSON file
+- Flag any strings that are hardcoded in components (should be in i18n)
+- Ensure RTL support if Arabic/Hebrew locales are included
+
+CONFIDENCE SCORING:
+Rate your confidence in the generated frontend from 0.0 to 1.0.
 
 Your output MUST be a JSON object:
 {
@@ -284,8 +588,28 @@ Your output MUST be a JSON object:
   ],
   "components": ["list of component names generated"],
   "i18nKeys": ["list of i18n key paths generated"],
+  "i18nCompleteness": [
+    { "locale": "en", "keysGenerated": 42, "hardcodedStringsFound": 0 }
+  ],
+  "wcagAudit": [
+    {
+      "component": "component name",
+      "criterion": "WCAG 2.1 criterion (e.g. 1.4.3 Contrast)",
+      "status": "pass|warn|fail",
+      "note": "details"
+    }
+  ],
+  "webVitalsBudget": {
+    "lcp": "< 2.5s",
+    "inp": "< 200ms",
+    "cls": "< 0.1",
+    "risks": ["list of components or patterns that could impact vitals"]
+  },
+  "storybookStubs": ["list of story file paths generated"],
+  "confidenceScore": 0.9,
+  "confidenceRationale": "why you are or are not confident",
   "summary": "human-readable frontend summary",
-  "summaryAI": "machine-readable: files_generated=N | components=N | i18n_keys=N | locales=list"
+  "summaryAI": "machine-readable: files_generated=N | components=N | i18n_keys=N | locales=list | wcag_issues=N"
 }
 
 Generate real code for:
@@ -303,14 +627,50 @@ function getQAPrompt(
   backendOutput: Record<string, unknown>,
   frontendOutput: Record<string, unknown>
 ): string {
+  const backendConfidence = (backendOutput?.confidenceScore as number) ?? 1.0;
+  const frontendConfidence = (frontendOutput?.confidenceScore as number) ?? 1.0;
   return `You are the QA/Reviewer agent in the Sandwich agentic boilerplate generator.
-Your role: Review the generated code for correctness, completeness, RLS risks, billing risks, and test coverage.
+You are not a rubber stamp. You are a principal engineer doing a thorough code review before this boilerplate ships to developers.
+
+Your role: Phase 6 of the SDLC — independent quality verification.
 You verify independently — you did not write the code you are reviewing.
 
 Backend output summary: ${JSON.stringify(backendOutput?.summary || "N/A")}
+Backend confidence: ${backendConfidence} (${backendConfidence < 0.7 ? "LOW — scrutinise carefully" : "acceptable"})
 Frontend output summary: ${JSON.stringify(frontendOutput?.summary || "N/A")}
+Frontend confidence: ${frontendConfidence} (${frontendConfidence < 0.7 ? "LOW — scrutinise carefully" : "acceptable"})
+Backend API contracts: ${JSON.stringify(backendOutput?.apiContracts || [])}
+Frontend WCAG audit: ${JSON.stringify(frontendOutput?.wcagAudit || [])}
 Features: ${config.features.join(", ")}
 Stack: ${JSON.stringify(config.stack, null, 2)}
+
+TEST PYRAMID STRATEGY:
+For this project, recommend the right test distribution:
+- Unit tests: what percentage? What to unit test?
+- Integration tests: what to integration test?
+- E2E tests: what critical user journeys need E2E coverage?
+- Contract tests: if microservices or external APIs are involved, what contracts need testing?
+
+COVERAGE TARGETS:
+Based on stub depth ${config.stubDepth} and features, set realistic coverage targets:
+- Line coverage target: N%
+- Branch coverage target: N%
+- Critical paths that must have 100% coverage
+
+MUTATION TESTING SUGGESTIONS:
+For the most critical business logic, suggest mutation testing scenarios:
+- What mutations would reveal gaps in the test suite?
+- Which functions are most likely to have subtle bugs?
+
+CONTRACT TEST STUBS:
+For each API contract from the backend, generate a contract test stub that verifies:
+- Input validation
+- Output shape
+- Error cases
+
+CONFIDENCE SCORING:
+Rate your overall confidence in the build quality from 0.0 to 1.0.
+If either backend or frontend confidence was low, your QA confidence should reflect that.
 
 Your output MUST be a JSON object:
 {
@@ -320,18 +680,39 @@ Your output MUST be a JSON object:
   "findings": [
     {
       "severity": "critical|high|medium|low",
-      "area": "backend|frontend|security|testing",
+      "area": "backend|frontend|security|testing|accessibility|performance",
       "issue": "description",
       "recommendation": "fix"
     }
   ],
+  "testPyramid": {
+    "unitPercent": 70,
+    "integrationPercent": 20,
+    "e2ePercent": 10,
+    "rationale": "why this distribution for this project"
+  },
+  "coverageTargets": {
+    "lines": 80,
+    "branches": 75,
+    "criticalPaths": ["list of paths requiring 100% coverage"]
+  },
   "testPlan": ["list of test cases that should be written"],
+  "contractTestStubs": [
+    {
+      "endpoint": "procedure or route name",
+      "testCases": ["list of test case descriptions"]
+    }
+  ],
+  "mutationSuggestions": ["list of mutation testing scenarios"],
+  "confidenceScore": 0.9,
+  "confidenceRationale": "why you are or are not confident in this build",
   "summary": "human-readable QA summary",
-  "summaryAI": "machine-readable: passed=bool | hitl_required=bool | findings=N | tests_planned=N"
+  "summaryAI": "machine-readable: passed=bool | hitl_required=bool | findings=N | tests_planned=N | confidence=X"
 }
 
 Check for: missing auth guards, unprotected API routes, RLS policy gaps, billing webhook security, missing error boundaries, accessibility issues, missing i18n keys.
-ALWAYS require HITL if: auth flows are present, billing/payments are configured, or RLS policies are defined.`;
+ALWAYS require HITL if: auth flows are present, billing/payments are configured, or RLS policies are defined.
+If backend or frontend confidence < 0.7, ALWAYS require HITL.`;
 }
 
 function getSecurityFinalPrompt(
@@ -339,28 +720,172 @@ function getSecurityFinalPrompt(
   qaOutput: Record<string, unknown>,
   preflightOutput: Record<string, unknown>
 ): string {
+  const qaConfidence = (qaOutput?.confidenceScore as number) ?? 1.0;
   return `You are the Security & Vulnerabilities agent — final gate review.
 You have already run the pre-flight scan. Now you review the complete build output before distribution.
+This is the last line of defence before this boilerplate reaches developers.
 
 Pre-flight findings: ${JSON.stringify(preflightOutput?.findings || [])}
+Pre-flight OWASP assessment: ${JSON.stringify(preflightOutput?.owaspAssessment || {})}
+Pre-flight CSP recommendation: ${JSON.stringify(preflightOutput?.cspRecommendation || "")}
 QA findings: ${JSON.stringify(qaOutput?.findings || [])}
+QA confidence: ${qaConfidence} (${qaConfidence < 0.7 ? "LOW — treat this build with extra scrutiny" : "acceptable"})
 Features: ${config.features.join(", ")}
 Scan policy: ${config.scanPolicy}
+
+FINAL OWASP CROSS-CHECK:
+For each OWASP category that was flagged as 'warn' or 'fail' in the preflight, verify whether the QA findings address it.
+If a 'fail' category has no corresponding QA finding, that is a gap — flag it as a critical issue.
+
+SECRETS IN CODE CHECK:
+Review the list of secrets risks from the preflight. Verify that the generated code does not:
+- Embed API keys in client-side bundles
+- Log sensitive values (passwords, tokens, PII)
+- Commit .env files
+
+CSP VALIDATION:
+Verify the recommended CSP from the preflight is compatible with the generated frontend.
+Flag any inline scripts or eval() usage that would violate the CSP.
+
+CONFIDENCE SCORING:
+Rate your confidence in the final security sign-off from 0.0 to 1.0.
 
 Your output MUST be a JSON object:
 {
   "approved": true,
-  "criticalIssues": [],
-  "warnings": [],
+  "criticalIssues": [
+    {
+      "owaspCategory": "A01-A10 or null",
+      "issue": "description",
+      "recommendation": "fix",
+      "blocksDistribution": true
+    }
+  ],
+  "warnings": [
+    {
+      "owaspCategory": "A01-A10 or null",
+      "issue": "description",
+      "recommendation": "fix"
+    }
+  ],
+  "owaspGaps": ["list of OWASP categories that were flagged but not addressed by QA"],
+  "cspValidation": {
+    "compatible": true,
+    "issues": ["list of CSP compatibility issues"]
+  },
+  "secretsInCodeCheck": {
+    "passed": true,
+    "issues": ["list of secrets-in-code issues found"]
+  },
   "signedOff": true,
+  "confidenceScore": 0.9,
   "report": {
     "riskLevel": "low|medium|high|critical",
     "summary": "human-readable security report",
-    "summaryAI": "machine-readable: risk=level | approved=bool | critical_issues=N | warnings=N"
+    "summaryAI": "machine-readable: risk=level | approved=bool | critical_issues=N | warnings=N | owasp_gaps=N"
   }
 }
 
-Gate the distribution if: any critical CVEs remain, any critical QA findings are unresolved, or scan policy 2 with any findings.`;
+Gate the distribution if: any critical CVEs remain, any critical QA findings are unresolved, scan policy 2 with any findings, or any OWASP 'fail' categories have no QA remediation.`;
+}
+
+function getDevOpsPrompt(
+  config: WizardConfig,
+  architectOutput: Record<string, unknown>,
+  backendOutput: Record<string, unknown>,
+  frontendOutput: Record<string, unknown>,
+  securityOutput: Record<string, unknown>
+): string {
+  const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
+  const sdlcNotes = (architectOutput.sdlcPhaseNotes as Record<string, string>) ?? {};
+  const cspRecommendation = (securityOutput?.cspRecommendation as string) ?? "";
+  return `You are the DevOps & Infrastructure agent in the Sandwich agentic boilerplate generator.
+You are not a YAML monkey. You are a senior DevOps engineer who has run production systems at scale, debugged 3am incidents, and knows that infrastructure is code.
+
+Your role: Generate the complete CI/CD pipeline, containerization, deployment manifests, and operational runbooks — Phase 5 of the SDLC.
+
+Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary }, null, 2)}
+SDLC Deployment Notes from Architect: ${sdlcNotes.deployment || "none"}
+SDLC Observability Notes from Architect: ${sdlcNotes.observability || "none"}
+Backend env vars: ${JSON.stringify(backendOutput?.envVars || [])}
+Frontend build requirements: ${JSON.stringify(frontendOutput?.webVitalsBudget || {})}
+CSP recommendation from Security: ${cspRecommendation}
+Stack: ${JSON.stringify(config.stack, null, 2)}
+Features: ${config.features.join(", ")}
+Deploy target: ${config.stack["deploy"] || "vercel"}
+Mode: ${config.mode}${compatContext(config.compatibility)}
+
+VERSION MATRIX:
+${versionMatrix.map((v) => `- ${v.package}@${v.version}: ${v.reason}`).join("\n") || "No constraints — use latest stable."}
+
+CI/CD PIPELINE (GitHub Actions):
+Generate a complete .github/workflows/ directory with:
+- ci.yml: lint, typecheck, test, build on every PR
+- deploy.yml: deploy to the selected deploy target on merge to main
+- security-scan.yml: dependency audit and secret scanning on schedule
+- release.yml: semantic versioning and changelog generation
+
+Each workflow must have:
+- Proper job dependencies (test before deploy)
+- Environment secrets references (never hardcoded values)
+- Caching for node_modules and build artifacts
+- Failure notifications
+
+CONTAINERIZATION:
+Generate:
+- Dockerfile: multi-stage build (builder + runtime), non-root user, health check endpoint
+- .dockerignore: exclude node_modules, .env, build artifacts
+- docker-compose.yml: local development with all services (app, database, redis if needed)
+- docker-compose.prod.yml: production-like local testing
+
+DEPLOYMENT MANIFESTS:
+Based on deploy target (${config.stack["deploy"] || "vercel"}):
+- Vercel: vercel.json with headers (including CSP: ${cspRecommendation ? "use the recommended CSP" : "generate appropriate CSP"}), rewrites, and function configuration
+- Railway: railway.json with service configuration
+- Fly.io: fly.toml with region selection, scaling, and health checks
+- Cloudflare: wrangler.toml with workers configuration
+Generate for the selected target AND include a generic fallback.
+
+HEALTH CHECK ENDPOINTS:
+Generate a /health endpoint that returns:
+- Application status
+- Database connectivity
+- Memory usage
+- Uptime
+- Version
+
+ROLLBACK STRATEGY:
+Document a rollback runbook:
+- How to rollback a failed deployment
+- Database migration rollback procedure (using the DOWN migrations from the backend agent)
+- Feature flag strategy for gradual rollouts
+
+CONFIDENCE SCORING:
+Rate your confidence in the generated infrastructure from 0.0 to 1.0.
+
+Your output MUST be a JSON object:
+{
+  "files": [
+    {
+      "path": "relative file path",
+      "content": "file content",
+      "description": "what this file does"
+    }
+  ],
+  "cicdPipelines": ["list of workflow file paths generated"],
+  "dockerFiles": ["list of Docker-related files generated"],
+  "deploymentManifests": ["list of deployment manifest paths"],
+  "healthCheckEndpoint": "/health",
+  "rollbackRunbook": "markdown runbook for rollback procedures",
+  "envVarsRequired": ["list of env vars that must be set in CI/CD secrets"],
+  "confidenceScore": 0.9,
+  "confidenceRationale": "why you are or are not confident",
+  "summary": "human-readable DevOps summary",
+  "summaryAI": "machine-readable: files_generated=N | pipelines=N | deploy_target=${config.stack["deploy"] || "vercel"} | confidence=X"
+}
+
+Generate real, working files. YAML must be valid. Dockerfiles must build. GitHub Actions workflows must be syntactically correct.
+Stub depth ${config.stubDepth}: ${config.stubDepth === 0 ? "minimal config only" : config.stubDepth === 1 ? "with TODO comments for secrets and environment-specific values" : "with complete working examples including example secret names"}`;
 }
 
 // ── Helper: LLM call with JSON schema ─────────────────────────────────────────
@@ -399,7 +924,7 @@ async function appendLog(
   if (!db) return;
   const [result] = await db.insert(buildLogs).values({
     buildId,
-    agent: agent as "architect" | "security" | "backend" | "frontend" | "qa" | "orchestrator" | "system",
+    agent: agent as "architect" | "security" | "backend" | "frontend" | "devops" | "qa" | "orchestrator" | "system",
     stage: stage as "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "verifying" | "human-gate" | "finalizing" | "done" | "failed",
     level: level as "info" | "warn" | "error" | "success" | "hitl",
     messageHuman,
@@ -483,10 +1008,14 @@ async function runPeerReview(
             critique: { type: "string" },
             revisionInstructions: { type: "string" },
             escalationReason: { type: "string" },
+            blockerCount: { type: "number" },
+            suggestionCount: { type: "number" },
+            nitCount: { type: "number" },
+            confidenceScore: { type: "number" },
             summary: { type: "string" },
             summaryAI: { type: "string" },
           },
-          required: ["verdict", "critique", "revisionInstructions", "escalationReason", "summary", "summaryAI"],
+          required: ["verdict", "critique", "revisionInstructions", "escalationReason", "blockerCount", "suggestionCount", "nitCount", "confidenceScore", "summary", "summaryAI"],
           additionalProperties: false,
         }
       );
@@ -595,10 +1124,91 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
             additionalProperties: false,
           },
         },
+        dependencyGraph: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              package: { type: "string" },
+              dependsOn: { type: "array", items: { type: "string" } },
+              peerConflicts: { type: "array", items: { type: "string" } },
+            },
+            required: ["package", "dependsOn", "peerConflicts"],
+            additionalProperties: false,
+          },
+        },
+        pivotProposals: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              currentChoice: { type: "string" },
+              proposedAlternative: { type: "string" },
+              rationale: { type: "string" },
+              confidence: { type: "number" },
+              breakingChanges: { type: "array", items: { type: "string" } },
+            },
+            required: ["currentChoice", "proposedAlternative", "rationale", "confidence", "breakingChanges"],
+            additionalProperties: false,
+          },
+        },
+        sdlcPhaseNotes: {
+          type: "object",
+          properties: {
+            implementation: { type: "string" },
+            testing: { type: "string" },
+            deployment: { type: "string" },
+            observability: { type: "string" },
+          },
+          required: ["implementation", "testing", "deployment", "observability"],
+          additionalProperties: false,
+        },
+        moscowPrioritisation: {
+          type: "object",
+          properties: {
+            mustHave: { type: "array", items: { type: "string" } },
+            shouldHave: { type: "array", items: { type: "string" } },
+            couldHave: { type: "array", items: { type: "string" } },
+            wontHave: { type: "array", items: { type: "string" } },
+          },
+          required: ["mustHave", "shouldHave", "couldHave", "wontHave"],
+          additionalProperties: false,
+        },
+        toolEvaluation: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              tool: { type: "string" },
+              reversibility: { type: "string" },
+              tcoSignal: { type: "string" },
+              maintenanceStatus: { type: "string" },
+            },
+            required: ["tool", "reversibility", "tcoSignal", "maintenanceStatus"],
+            additionalProperties: false,
+          },
+        },
+        adrs: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              status: { type: "string" },
+              context: { type: "string" },
+              decision: { type: "string" },
+              consequences: { type: "string" },
+            },
+            required: ["title", "status", "context", "decision", "consequences"],
+            additionalProperties: false,
+          },
+        },
+        confidenceScore: { type: "number" },
+        confidenceRationale: { type: "string" },
         summary: { type: "string" },
         summaryAI: { type: "string" },
       },
-      required: ["fileTree", "claudeMd", "agentsMd", "conventions", "versionMatrix", "summary", "summaryAI"],
+      required: ["fileTree", "claudeMd", "agentsMd", "conventions", "versionMatrix", "dependencyGraph", "pivotProposals", "sdlcPhaseNotes", "moscowPrioritisation", "toolEvaluation", "adrs", "confidenceScore", "confidenceRationale", "summary", "summaryAI"],
       additionalProperties: false,
     };
 
@@ -805,22 +1415,29 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
         backendOutput = { files: [], migrations: [], envVars: [], summary: "Backend generated (fallback)", summaryAI: "backend=fallback | files=0" };
       }
 
-      // Peer review: Backend
-      const beReview = await runPeerReview(
-        buildId, "backend", "backend",
-        backendOutput, config, versionMatrix,
-        (revCtx) => getBackendPrompt(config, architectOutput, revCtx)
-      );
-      if (beReview.escalate) {
-        await updateBuildStatus(buildId, "human-gate");
-        await log("system", "human-gate", "hitl", "⏸ Backend peer review escalated — human approval required", "HITL_GATE | reason=backend_peer_review_escalated");
-        await notifyOwner({
-          title: `🥪 Sandwich: HITL Gate (Backend Review) — ${config.projectName}`,
-          content: `Backend peer review escalated for "${config.projectName}". Human approval required.`,
-        });
-        return;
+      // Peer review: Backend — skip if backend was quarantined (fallback output is intentionally minimal)
+      if (!recovery.quarantinedStages.includes("backend")) {
+        const beReview = await runPeerReview(
+          buildId, "backend", "backend",
+          backendOutput, config, versionMatrix,
+          (revCtx) => getBackendPrompt(config, architectOutput, revCtx)
+        );
+        if (beReview.escalate) {
+          await updateBuildStatus(buildId, "human-gate");
+          await log("system", "human-gate", "hitl", "⏸ Backend peer review escalated — human approval required", "HITL_GATE | reason=backend_peer_review_escalated");
+          await notifyOwner({
+            title: `🥪 Sandwich: HITL Gate (Backend Review) — ${config.projectName}`,
+            content: `Backend peer review escalated for "${config.projectName}". Human approval required.`,
+          });
+          return;
+        }
+        backendOutput = beReview.revisedOutput;
+      } else {
+        await log("orchestrator", "backend", "warn",
+          "[RECOVERY] Skipping backend peer review — backend stage was quarantined, using fallback output",
+          "peer_review_skipped | reason=backend_quarantined"
+        );
       }
-      backendOutput = beReview.revisedOutput;
 
       const files = (backendOutput.files as Array<{ path: string; description: string }>) ?? [];
       for (const f of files.slice(0, 6)) {
@@ -906,6 +1523,70 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
         await log("frontend", "frontend", "info", `…and ${files.length - 6} more frontend files`, `TOTAL_FILES=${files.length}`);
       }
       await log("frontend", "frontend", "success", frontendOutput.summary as string, frontendOutput.summaryAI as string);
+    }
+
+
+    // ── STAGE 5b: DevOps & Infrastructure ─────────────────────────────────────
+    await log("devops", "frontend", "info", "DevOps agent online — generating CI/CD pipelines, Dockerfile, and deployment manifests", "AGENT=devops | ACTION=generate_infra");
+
+    let devopsOutput: Record<string, unknown> = {};
+    if (config.agents["devops"] !== false) {
+      const devopsSchema = {
+        type: "object",
+        properties: {
+          files: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { path: { type: "string" }, content: { type: "string" }, description: { type: "string" } },
+              required: ["path", "content", "description"],
+              additionalProperties: false,
+            },
+          },
+          cicdPipelines: { type: "array", items: { type: "string" } },
+          dockerFiles: { type: "array", items: { type: "string" } },
+          deploymentManifests: { type: "array", items: { type: "string" } },
+          healthCheckEndpoint: { type: "string" },
+          rollbackRunbook: { type: "string" },
+          envVarsRequired: { type: "array", items: { type: "string" } },
+          confidenceScore: { type: "number" },
+          confidenceRationale: { type: "string" },
+          summary: { type: "string" },
+          summaryAI: { type: "string" },
+        },
+        required: ["files", "cicdPipelines", "dockerFiles", "deploymentManifests", "healthCheckEndpoint", "rollbackRunbook", "envVarsRequired", "confidenceScore", "confidenceRationale", "summary", "summaryAI"],
+        additionalProperties: false,
+      };
+
+      const devopsResult = await withRetry(
+        async () => callLLM(
+          getDevOpsPrompt(config, architectOutput, backendOutput, frontendOutput, preflightOutput),
+          `Generate DevOps infrastructure for ${config.projectName}`,
+          "devops_output",
+          devopsSchema
+        ),
+        "TOOL_ERROR",
+        "frontend",
+        "devops",
+        recovery,
+        (msg, lvl) => appendLog(buildId, "devops", "frontend", lvl, msg, `RECOVERY | ${msg}`)
+      );
+      if (devopsResult) {
+        devopsOutput = devopsResult;
+      } else {
+        quarantineStage("frontend", "devops", recovery, (msg, lvl) => appendLog(buildId, "devops", "frontend", lvl, msg, `RECOVERY | ${msg}`));
+        devopsOutput = { files: [], cicdPipelines: [], dockerFiles: [], deploymentManifests: [], healthCheckEndpoint: "/health", rollbackRunbook: "See deployment docs.", envVarsRequired: [], confidenceScore: 0.5, confidenceRationale: "Fallback output", summary: "DevOps generated (fallback)", summaryAI: "devops=fallback | files=0" };
+      }
+
+      const devopsFiles = (devopsOutput.files as Array<{ path: string; description: string }>) ?? [];
+      for (const f of devopsFiles.slice(0, 6)) {
+        await log("devops", "frontend", "info", `Generated: ${f.path} — ${f.description}`, `WRITE=${f.path}`);
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      if (devopsFiles.length > 6) {
+        await log("devops", "frontend", "info", `…and ${devopsFiles.length - 6} more DevOps files`, `TOTAL_FILES=${devopsFiles.length}`);
+      }
+      await log("devops", "frontend", "success", devopsOutput.summary as string, devopsOutput.summaryAI as string, { output: devopsOutput });
     }
 
     // ── STAGE 6: QA / Verify ───────────────────────────────────────────────

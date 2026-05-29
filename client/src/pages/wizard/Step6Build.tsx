@@ -21,6 +21,7 @@ type BuildStatus =
   | "securing"
   | "backend"
   | "frontend"
+  | "devops"
   | "verifying"
   | "human-gate"
   | "finalizing"
@@ -42,6 +43,7 @@ const AGENT_COLORS: Record<string, string> = {
   security: "#ff9999",
   backend: "#0fbcb0",
   frontend: "#c9b8ff",
+  devops: "#4ade80",
   qa: "#ffb454",
   orchestrator: "#a5a8b5",
   system: "#6b6f7e",
@@ -52,6 +54,7 @@ const AGENT_LABELS: Record<string, { human: string; ai: string }> = {
   security: { human: "Security", ai: "agent_security" },
   backend: { human: "Backend Eng", ai: "agent_backend" },
   frontend: { human: "Frontend Eng", ai: "agent_frontend" },
+  devops: { human: "DevOps", ai: "agent_devops" },
   qa: { human: "QA / Reviewer", ai: "agent_qa" },
   orchestrator: { human: "Orchestrator", ai: "orchestrator" },
   system: { human: "System", ai: "system" },
@@ -64,10 +67,11 @@ const STATUS_TO_STAGE_IDX: Record<BuildStatus, number> = {
   securing: 2,
   backend: 3,
   frontend: 4,
-  verifying: 5,
-  "human-gate": 6,
-  finalizing: 7,
-  done: 7,
+  devops: 5,
+  verifying: 6,
+  "human-gate": 7,
+  finalizing: 8,
+  done: 8,
   failed: -1,
 };
 

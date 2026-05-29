@@ -88,6 +88,7 @@ export const buildLogs = mysqlTable("build_logs", {
     "backend",
     "frontend",
     "qa",
+    "devops",
     "orchestrator",
     "system",
   ]).notNull(),
@@ -98,6 +99,7 @@ export const buildLogs = mysqlTable("build_logs", {
     "securing",
     "backend",
     "frontend",
+    "devops",
     "verifying",
     "human-gate",
     "finalizing",
@@ -141,3 +143,30 @@ export const userRecipes = mysqlTable("user_recipes", {
 
 export type UserRecipe = typeof userRecipes.$inferSelect;
 export type InsertUserRecipe = typeof userRecipes.$inferInsert;
+
+// ── LLM Settings ──────────────────────────────────────────────────────────────
+// Persists per-user LLM provider configuration (API keys, base URLs, model overrides).
+// API keys are stored as-is (the DB connection itself is TLS-encrypted at rest).
+// Keys are NEVER returned to the client in plaintext — only a masked status indicator is exposed.
+export const llmSettings = mysqlTable("llm_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  // Owner of this configuration
+  userId: int("userId").notNull(),
+  // Provider key: manus | anthropic | openai | ollama | openai-compat
+  providerKey: varchar("providerKey", { length: 64 }).notNull(),
+  // API key for this provider (null = not configured, use built-in)
+  apiKey: text("apiKey"),
+  // Base URL override (used for ollama and openai-compat)
+  baseUrl: text("baseUrl"),
+  // Model override (e.g. "claude-opus-4-5", "gpt-4o")
+  model: varchar("model", { length: 128 }),
+  // Human-readable name for openai-compat custom providers
+  customName: varchar("customName", { length: 128 }),
+  // Whether this is the currently active provider for this user
+  isActive: boolean("isActive").default(false).notNull(),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type LlmSetting = typeof llmSettings.$inferSelect;
+export type InsertLlmSetting = typeof llmSettings.$inferInsert;

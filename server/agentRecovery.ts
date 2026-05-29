@@ -114,7 +114,13 @@ export interface RetryPolicy {
 const RETRY_POLICIES: Record<AgentErrorType, RetryPolicy> = {
   TOOL_ERROR: {
     maxRetries: 3,
-    backoffMs: (attempt) => Math.pow(2, attempt) * 1000, // 2s, 4s, 8s
+    // Exponential backoff with ±30% jitter to avoid thundering-herd on rate limits
+    // attempt 1: ~5-9s, attempt 2: ~10-18s, attempt 3: ~20-36s
+    backoffMs: (attempt) => {
+      const base = Math.pow(2, attempt + 1) * 2000; // 8s, 16s, 32s base
+      const jitter = base * 0.3 * (Math.random() * 2 - 1); // ±30%
+      return Math.round(base + jitter);
+    },
     simplifyPromptOnRetry: false,
     switchProviderOnFinalRetry: true,
   },

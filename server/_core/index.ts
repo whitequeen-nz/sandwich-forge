@@ -9,6 +9,7 @@ import { registerSSE } from "../sse";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
+import { loadPersistedLlmSettings } from "../routers/llmSettings";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -30,6 +31,10 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 }
 
 async function startServer() {
+  // Load persisted LLM settings from DB so the gateway uses the right keys
+  // before any requests are served. Non-fatal if DB is unavailable.
+  await loadPersistedLlmSettings();
+
   const app = express();
   const server = createServer(app);
   // Configure body parser with larger size limit for file uploads

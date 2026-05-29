@@ -126,14 +126,26 @@ type ProviderInfo = {
   available: boolean;
 };
 
+type PersistedStatus = {
+  providerKey: string;
+  hasApiKey: boolean;
+  hasBaseUrl: boolean;
+  model: string | null;
+  customName: string | null;
+  isActive: boolean;
+  updatedAt: Date;
+} | null;
+
 function ProviderCard({
   provider,
   isActive,
   onSetActive,
+  persistedStatus,
 }: {
   provider: ProviderInfo;
   isActive: boolean;
   onSetActive: () => void;
+  persistedStatus?: PersistedStatus;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [apiKey, setApiKey] = useState("");
@@ -252,6 +264,19 @@ function ProviderCard({
                 <BL human="Not configured" ai="NOT_CONFIGURED" />
               </Badge>
             )}
+            {persistedStatus && (persistedStatus.hasApiKey || persistedStatus.hasBaseUrl) && (
+              <Badge
+                style={{
+                  background: "rgba(139,92,246,0.1)",
+                  color: "#7c3aed",
+                  border: "1px solid rgba(139,92,246,0.3)",
+                  fontSize: 11,
+                }}
+              >
+                <CheckCircle2 size={11} className="mr-1 inline" />
+                <BL human="Key saved" ai="KEY_PERSISTED" />
+              </Badge>
+            )}
           </div>
           <p style={{ fontSize: 12, color: "var(--ink-faint)", marginTop: 2 }}>
             {meta.description}
@@ -328,7 +353,7 @@ function ProviderCard({
                   <BL human={meta.keyLabel} ai="api_key" />
                   {provider.key !== "ollama" && (
                     <span style={{ fontWeight: 400, marginLeft: 8 }}>
-                      <BL human="(stored in-process only, not persisted)" ai="// in_process_only" />
+                      <BL human="(persisted to DB, encrypted at rest)" ai="// db_persisted" />
                     </span>
                   )}
                 </label>
@@ -392,8 +417,8 @@ function ProviderCard({
               }}
             >
               <BL
-                human={`For permanent config, set ${meta.keyEnvVar} in your .env or hosting environment.`}
-                ai={`# permanent: export ${meta.keyEnvVar}=<value>`}
+                human={`Keys are saved to the database and survive server restarts. Alternatively, set ${meta.keyEnvVar} in your hosting environment for infrastructure-level config.`}
+                ai={`# db_persisted=true | fallback: export ${meta.keyEnvVar}=<value>`}
               />
             </div>
 
@@ -501,10 +526,12 @@ function ProviderCard({
 export default function LLMSettings() {
   const { data: providers, isLoading, refetch } = trpc.llm.listProviders.useQuery();
   const { data: activeData, refetch: refetchActive } = trpc.llm.getActive.useQuery();
+  const { data: keyStatuses, refetch: refetchKeyStatus } = trpc.llm.getKeyStatus.useQuery();
 
   const handleSetActive = () => {
     refetch();
     refetchActive();
+    refetchKeyStatus();
   };
 
   return (
@@ -581,8 +608,8 @@ export default function LLMSettings() {
         {/* Info banner */}
         <div
           style={{
-            background: "rgba(250,204,21,0.07)",
-            border: "1px solid rgba(250,204,21,0.3)",
+            background: "rgba(20,184,166,0.06)",
+            border: "1px solid rgba(20,184,166,0.25)",
             borderRadius: 10,
             padding: "14px 18px",
             marginBottom: 28,
@@ -591,11 +618,11 @@ export default function LLMSettings() {
           }}
         >
           <strong>
-            <BL human="Session-scoped changes" ai="// NOTE: session_scoped" />
+            <BL human="Persistent configuration" ai="// NOTE: db_persisted" />
           </strong>{" "}
           <BL
-            human="— API keys and provider selection entered here are stored in-process for the current server session only. For permanent configuration, set the corresponding environment variables in your hosting environment (see the env-guide.md in the project references folder)."
-            ai="// keys stored in process.env, reset on server restart. see references/env-guide.md for permanent config."
+            human="— API keys and provider selection are saved to the database and survive server restarts. Keys are never returned to the browser in plaintext. For infrastructure-level config, you can also set the corresponding environment variables in your hosting environment."
+            ai="// keys stored in db (user-scoped), applied to process.env on startup. never returned to client. fallback: env vars."
           />
         </div>
 
@@ -612,6 +639,7 @@ export default function LLMSettings() {
                 provider={provider}
                 isActive={activeData?.key === provider.key}
                 onSetActive={handleSetActive}
+                persistedStatus={(keyStatuses ?? []).find((s) => s.providerKey === provider.key) ?? null}
               />
             ))}
           </div>

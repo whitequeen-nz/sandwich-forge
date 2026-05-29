@@ -252,3 +252,39 @@
 - [x] Fix withRetry provider switching — now mutates process.env.LLM_PROVIDER to the next available provider on final TOOL_ERROR retry
 - [x] Add existingRepoUrl to architect prompt — included when present, instructs LLM to analyse existing repo structure and preserve conventions
 - [x] Skip peer review when planning stage was quarantined — logs a warning and continues without HITL escalation on minimal fallback output
+
+## Orchestrator Bug Fixes (cont.)
+- [x] Skip backend peer review when backend stage was quarantined — same pattern as planning-stage fix
+
+## LLM API Key Management
+- [x] Add llm_settings table to drizzle/schema.ts (id, userId, providerKey, apiKey, baseUrl, model, customName, isActive, createdAt, updatedAt)
+- [x] Generate migration SQL via pnpm drizzle-kit generate and apply via webdev_execute_sql
+- [x] Update llmSettings.ts setActive to persist keys to DB (user-scoped)
+- [x] Load persisted keys from DB on server startup and inject into process.env
+- [x] Update LLMSettings.tsx info banner to reflect DB persistence (not session-only)
+- [x] Keys never returned to client in plaintext (read-only masked status indicator)
+
+## Agent SDLC Upgrade — Initiative, Pivot, DevOps
+- [x] Architect: SDLC phase awareness, dependency graph, breaking-change detection, pivot proposals with confidence scores
+- [x] Backend: migration up/down scripts, seed data, OpenAPI docs, observability hooks (structured logging, tracing spans)
+- [x] Frontend: WCAG 2.1 AA audit, Core Web Vitals budget, Storybook stubs, i18n completeness check
+- [x] Security: OWASP Top 10 checklist, secrets scanning in generated code, CSP headers, licence audit
+- [x] DevOps agent (new): GitHub Actions CI/CD, Dockerfile, docker-compose, Vercel/Railway/Fly.io manifests, health checks, rollback strategy
+- [x] QA: test pyramid strategy, coverage targets, mutation testing suggestions, contract test stubs
+- [x] All agents: confidence score on every output (low confidence auto-triggers peer review)
+- [x] All agents: pivot proposals go to HITL gate
+- [x] Add devops to agent enum in schema.ts and buildLogs agent enum
+
+## Peer Review Upgrade — Code Reviewer Persona
+- [x] Peer review prompt upgraded with 🔴/🟡/💭 priority markers, explain-why rule, one-complete-review rule
+- [x] Peer review JSON schema updated with blockerCount, suggestionCount, nitCount, confidenceScore
+- [x] Praise good patterns instruction added to peer review prompt
+
+## DevOps Agent — UI Wiring
+- [x] Add devops to AGENT_COLORS and AGENT_LABELS in Step6Build.tsx
+- [x] Add devops to AGENT_COLORS in Step7Done.tsx
+- [x] Add .log-devops CSS class to index.css
+- [x] Add DevOps agent definition to AGENTS array in wizardData.ts
+- [x] Add devops stage to BUILD_STAGES in wizardData.ts
+- [x] Add devops to BuildStatus union type in Step6Build.tsx
+- [x] Update STATUS_TO_STAGE_IDX in Step6Build.tsx for devops stage
