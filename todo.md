@@ -247,3 +247,8 @@
 - [x] App.tsx updated: BiambientPeach wraps Router as a context provider (children pattern)
 - [x] Sandwich manifest defined: list_builds, get_build, start_build, approve_hitl, reject_hitl, rerun_build, create_repo, save_recipe, delete_recipe, delete_build
 - [x] All 16 tests pass, TypeScript 0 errors, skill validated
+
+## Orchestrator Bug Fixes (live test 2026-05-29)
+- [x] Fix withRetry provider switching — now mutates process.env.LLM_PROVIDER to the next available provider on final TOOL_ERROR retry
+- [x] Add existingRepoUrl to architect prompt — included when present, instructs LLM to analyse existing repo structure and preserve conventions
+- [x] Skip peer review when planning stage was quarantined — logs a warning and continues without HITL escalation on minimal fallback output

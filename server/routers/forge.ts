@@ -94,7 +94,7 @@ Project config:
 - Locales: ${config.defaultLocales.join(", ")}
 - Agents active: ${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(", ")}
 - Stub depth: ${config.stubDepth} (0=bare, 1=commented, 2=example-filled)
-- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${compatContext(config.compatibility)}
+- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${config.existingRepoUrl ? `\n- Existing repo URL: ${config.existingRepoUrl} — analyse this repo's structure and conventions when planning the file tree and conventions. Preserve existing patterns where possible.` : ""}${compatContext(config.compatibility)}
 
 Your output MUST be a JSON object with these exact fields:
 {
@@ -634,22 +634,29 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
 
     const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
 
-    // Peer review: Architect
-    const archReview = await runPeerReview(
-      buildId, "architect", "planning",
-      architectOutput, config, versionMatrix,
-      () => getArchitectPrompt(config)
-    );
-    if (archReview.escalate) {
-      await updateBuildStatus(buildId, "human-gate");
-      await log("system", "human-gate", "hitl", "⏸ Architect peer review escalated — human approval required before scaffolding", "HITL_GATE | reason=architect_peer_review_escalated");
-      await notifyOwner({
-        title: `🥪 Sandwich: HITL Gate (Architect Review) — ${config.projectName}`,
-        content: `Architect peer review escalated for "${config.projectName}". Human approval required before scaffolding proceeds.`,
-      });
-      return;
+    // Peer review: Architect — skip if planning was quarantined (fallback output is intentionally minimal)
+    if (!recovery.quarantinedStages.includes("planning")) {
+      const archReview = await runPeerReview(
+        buildId, "architect", "planning",
+        architectOutput, config, versionMatrix,
+        () => getArchitectPrompt(config)
+      );
+      if (archReview.escalate) {
+        await updateBuildStatus(buildId, "human-gate");
+        await log("system", "human-gate", "hitl", "⏸ Architect peer review escalated — human approval required before scaffolding", "HITL_GATE | reason=architect_peer_review_escalated");
+        await notifyOwner({
+          title: `🥪 Sandwich: HITL Gate (Architect Review) — ${config.projectName}`,
+          content: `Architect peer review escalated for "${config.projectName}". Human approval required before scaffolding proceeds.`,
+        });
+        return;
+      }
+      architectOutput = archReview.revisedOutput;
+    } else {
+      await log("orchestrator", "planning", "warn",
+        "[RECOVERY] Skipping architect peer review — planning stage was quarantined, using fallback output",
+        "peer_review_skipped | reason=planning_quarantined"
+      );
     }
-    architectOutput = archReview.revisedOutput;
 
     await log("architect", "planning", "success",
       `Architecture planned — ${(architectOutput.fileTree as string[])?.length ?? 0} files, ${versionMatrix.length} version decisions`,

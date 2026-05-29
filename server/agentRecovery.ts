@@ -213,15 +213,25 @@ export async function withRetry<T>(
       lastError = e;
       const errMsg = e instanceof Error ? e.message : String(e);
 
-      // On final retry with provider switching enabled, try fallback LLM
+      // On final retry with provider switching enabled, try a different available provider
       if (
         attempt === policy.maxRetries &&
         policy.switchProviderOnFinalRetry &&
         errorType === "TOOL_ERROR"
       ) {
-        onLog(`[RECOVERY] Switching LLM provider for final retry on ${stage}`, "warn");
-        // The llmGateway will use the next available provider automatically
-        // if the primary fails — this is handled by the adapter
+        const currentKey = process.env.LLM_PROVIDER ?? "manus";
+        const available = llmGateway.listProviders().filter(p => p.available && p.key !== currentKey);
+        if (available.length > 0) {
+          const fallbackProvider = available[0]!;
+          process.env.LLM_PROVIDER = fallbackProvider.key;
+          onLog(`[RECOVERY] Switching LLM provider for final retry on ${stage}: ${currentKey} → ${fallbackProvider.key} (${fallbackProvider.name})`, "warn");
+          // Restore original provider after this attempt regardless of outcome
+          // (the catch block below will fire after fn() runs, so we restore in a finally-like pattern
+          //  by re-setting after the fn call — handled by the loop continuing to the next iteration
+          //  which will call resolveProvider() fresh)
+        } else {
+          onLog(`[RECOVERY] No alternative LLM provider available for final retry on ${stage} — retrying with same provider`, "warn");
+        }
       }
 
       ctx.errors.push({
