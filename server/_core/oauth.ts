@@ -9,6 +9,23 @@ function getQueryParam(req: Request, key: string): string | undefined {
   return typeof value === "string" ? value : undefined;
 }
 
+function parseState(state: string): { origin: string; returnPath: string } {
+  try {
+    const decoded = atob(state);
+    const parsed = JSON.parse(decoded);
+    return {
+      origin: parsed.origin || "http://localhost:3000",
+      returnPath: parsed.returnPath || "/",
+    };
+  } catch (error) {
+    console.error("[OAuth] Failed to parse state:", error);
+    return {
+      origin: "http://localhost:3000",
+      returnPath: "/",
+    };
+  }
+}
+
 export function registerOAuthRoutes(app: Express) {
   app.get("/api/oauth/callback", async (req: Request, res: Response) => {
     const code = getQueryParam(req, "code");
@@ -44,7 +61,11 @@ export function registerOAuthRoutes(app: Express) {
       const cookieOptions = getSessionCookieOptions(req);
       res.cookie(COOKIE_NAME, sessionToken, { ...cookieOptions, maxAge: ONE_YEAR_MS });
 
-      res.redirect(302, "/");
+      // Parse state to get the frontend origin and return path
+      const { origin, returnPath } = parseState(state);
+      const redirectUrl = `${origin}${returnPath}`;
+      
+      res.redirect(302, redirectUrl);
     } catch (error) {
       console.error("[OAuth] Callback failed", error);
       res.status(500).json({ error: "OAuth callback failed" });

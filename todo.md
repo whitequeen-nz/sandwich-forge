@@ -295,3 +295,9 @@
 - [x] Frontend agent: absorb Frontend Developer virtualization patterns, PWA/offline, micro-frontend awareness, RUM integration, Lighthouse 90+ targets, advanced ARIA
 - [x] Architect prompt: absorb AI Engineer MLOps stack selection — when AI/ML features selected, generate ml/ scaffold stubs (models/, pipelines/, monitoring/, bias-testing, vector DB config, RAG pipeline)
 - [x] agentScaffold.ts docs/architecture.md: follow Codebase Onboarding Engineer 3-level orientation map (1-line → 5-min → deep dive with entry points table, key boundaries, code flow traces)
+
+## OAuth Login Fix (Bug Fix)
+
+- [x] Fix client getLoginUrl() to encode state as JSON with origin and returnPath (was just btoa(redirectUri))
+- [x] Fix server OAuth callback to parse state and redirect to frontend origin + returnPath (was hardcoded to "/")
+- [x] Verify TypeScript and tests pass after OAuth fixes
