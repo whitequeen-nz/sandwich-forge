@@ -71,4 +71,24 @@ export function registerOAuthRoutes(app: Express) {
       res.status(500).json({ error: "OAuth callback failed" });
     }
   });
+
+  // ── JWT login route (AUTH_DRIVER=jwt, self-hosted) ──────────────────────────
+  // POST /api/auth/login  { password: string }
+  // Returns 200 + sets session cookie, or 401.
+  app.post("/api/auth/login", async (req: Request, res: Response) => {
+    if ((process.env.AUTH_DRIVER ?? "manus") !== "jwt") {
+      res.status(404).json({ error: "JWT auth not enabled" });
+      return;
+    }
+    const { jwtLogin } = await import("../adapters/auth");
+    const { password } = req.body ?? {};
+    const token = await jwtLogin(String(password ?? ""));
+    if (!token) {
+      res.status(401).json({ error: "Invalid password" });
+      return;
+    }
+    const cookieOptions = getSessionCookieOptions(req);
+    res.cookie(COOKIE_NAME, token, { ...cookieOptions, maxAge: ONE_YEAR_MS });
+    res.json({ ok: true });
+  });
 }
