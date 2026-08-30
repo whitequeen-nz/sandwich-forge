@@ -15,7 +15,7 @@ import {
   type RecoveryContext,
 } from "../agentRecovery";
 
-import { getDb } from "../db";
+import { getDb, sqliteInsertBuild, sqliteUpdateBuild, sqliteGetBuild, sqliteInsertLog, sqliteGetLogs } from "../db";
 import { builds, buildLogs } from "../../drizzle/schema";
 import type { TrpcContext } from "../_core/context";
 import { generateAgentScaffold, generateEnvExample } from "../agentScaffold";
@@ -1920,16 +1920,28 @@ export const forgeRouter = router({
 
       const userId = (ctx as TrpcContext).user?.id ?? 0;
 
-      const [result] = await db.insert(builds).values({
-        userId,
-        projectName: input.config.projectName,
-        mode: input.config.mode,
-        status: "queued",
-        config: input.config as unknown as Record<string, unknown>,
-        estimatedCostCents: 0,
-      });
+      let buildId: number;
 
-      const buildId = (result as { insertId: number }).insertId;
+      if (process.env.DATABASE_DRIVER === "sqlite") {
+        buildId = sqliteInsertBuild({
+          userId,
+          projectName: input.config.projectName,
+          mode: input.config.mode,
+          status: "queued",
+          config: input.config,
+          estimatedCostCents: 0,
+        });
+      } else {
+        const [result] = await db.insert(builds).values({
+          userId,
+          projectName: input.config.projectName,
+          mode: input.config.mode,
+          status: "queued",
+          config: input.config as unknown as Record<string, unknown>,
+          estimatedCostCents: 0,
+        });
+        buildId = (result as { insertId: number }).insertId;
+      }
 
       // Fire-and-forget orchestration (non-blocking)
       runBuildOrchestration(buildId, input.config, userId).catch(console.error);
