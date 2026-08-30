@@ -12,9 +12,24 @@ export type NotificationPayload = {
  * Manus platform mode: uses Manus notification service (BUILT_IN_FORGE_API_URL).
  * Falls back to console.log if neither is configured — build continues, not blocked.
  */
-export async function notifyOwner(payload: NotificationPayload): Promise<boolean> {
+export async function notifyOwner(
+  payload: NotificationPayload,
+  buildId?: number
+): Promise<boolean> {
   const { title, content } = payload;
-  const message = `🥪 *${title}*\n\n${content}`;
+
+  // Build approve/reject links if buildId provided
+  const baseUrl = process.env.APP_BASE_URL ?? `http://100.77.81.118:3000`;
+  const approveUrl = buildId ? `${baseUrl}/api/hitl/approve?buildId=${buildId}&action=approve` : null;
+  const rejectUrl = buildId ? `${baseUrl}/api/hitl/approve?buildId=${buildId}&action=reject` : null;
+
+  const telegramMessage = [
+    `🥪 *${title}*`,
+    ``,
+    content,
+    approveUrl ? `\n✅ [Approve & Continue](${approveUrl})` : ``,
+    rejectUrl ? `❌ [Reject Build](${rejectUrl})` : ``,
+  ].filter(Boolean).join("\n");
 
   // ── Telegram (self-hosted) ────────────────────────────────────────────────
   const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -29,7 +44,7 @@ export async function notifyOwner(payload: NotificationPayload): Promise<boolean
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             chat_id: chatId,
-            text: message,
+            text: telegramMessage,
             parse_mode: "Markdown",
           }),
         }
@@ -69,10 +84,8 @@ export async function notifyOwner(payload: NotificationPayload): Promise<boolean
   }
 
   // ── Fallback — self-hosted, no notification configured ────────────────────
-  // Don't throw — just log. Build continues.
   console.log(`[Notification] HITL gate reached — no notification service configured.`);
-  console.log(`[Notification] Title: ${title}`);
-  console.log(`[Notification] Content: ${content}`);
+  console.log(`[Notification] ${telegramMessage}`);
   console.log(`[Notification] Set TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID in .env to receive Telegram alerts.`);
-  return true; // return true so build doesn't fail on missing notification
+  return true;
 }

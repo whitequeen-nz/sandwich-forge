@@ -56,9 +56,43 @@ const WizardContext = createContext<WizardContextValue>({} as WizardContextValue
 export function WizardProvider({ children }: { children: React.ReactNode }) {
   const [step, setStep] = useState<WizardStep>(0);
   const [maxReached, setMaxReached] = useState<WizardStep>(0);
-  const [config, setConfig] = useState<WizardConfig>(defaultWizardConfig());
   const [activeBuildId, setActiveBuildId] = useState<number | null>(null);
   const [showingGallery, setShowingGallery] = useState(true);
+
+  // Restore config from localStorage on mount (survives mobile app-switching)
+  const [config, setConfigRaw] = useState<WizardConfig>(() => {
+    try {
+      const saved = localStorage.getItem("sandwich-wizard-config");
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        // Restore Sets from arrays
+        parsed.features = new Set(parsed.features ?? []);
+        parsed.packages = new Set(parsed.packages ?? []);
+        parsed.mcpServers = new Set(parsed.mcpServers ?? []);
+        parsed.claimedLayers = new Set(parsed.claimedLayers ?? []);
+        return parsed as WizardConfig;
+      }
+    } catch { /* ignore */ }
+    return defaultWizardConfig();
+  });
+
+  // Persist config to localStorage on every change
+  const setConfig = React.useCallback((updater: WizardConfig | ((prev: WizardConfig) => WizardConfig)) => {
+    setConfigRaw((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      try {
+        const serializable = {
+          ...next,
+          features: Array.from(next.features),
+          packages: Array.from(next.packages),
+          mcpServers: Array.from(next.mcpServers),
+          claimedLayers: Array.from(next.claimedLayers),
+        };
+        localStorage.setItem("sandwich-wizard-config", JSON.stringify(serializable));
+      } catch { /* ignore quota errors */ }
+      return next;
+    });
+  }, []);
 
   const goTo = useCallback(
     (s: WizardStep) => {
