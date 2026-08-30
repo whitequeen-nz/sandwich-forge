@@ -76,10 +76,6 @@ export function registerOAuthRoutes(app: Express) {
   // POST /api/auth/login  { password: string }
   // Returns 200 + sets session cookie, or 401.
   app.post("/api/auth/login", async (req: Request, res: Response) => {
-    if ((process.env.AUTH_DRIVER ?? "manus") !== "jwt") {
-      res.status(404).json({ error: "JWT auth not enabled" });
-      return;
-    }
     const { jwtLogin } = await import("../adapters/auth");
     const { password } = req.body ?? {};
     const token = await jwtLogin(String(password ?? ""));
