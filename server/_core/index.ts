@@ -8,6 +8,7 @@ import { registerOAuthRoutes } from "./oauth";
 import { registerStorageProxy } from "./storageProxy";
 import { registerSSE } from "../sse";
 import { registerHITLRoutes } from "./hitl.js";
+import { registerDownloadRoutes } from "./download.js";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { serveStatic, setupVite } from "./vite";
@@ -46,6 +47,7 @@ async function startServer() {
   registerStorageProxy(app);
   registerOAuthRoutes(app);
   registerHITLRoutes(app);
+  registerDownloadRoutes(app);
   registerSSE(app);
   // tRPC API
   app.use(

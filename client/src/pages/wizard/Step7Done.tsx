@@ -773,6 +773,17 @@ export default function Step7Done() {
                 <BL human="Create Repo" ai="action=create_github_repo" />
               </button>
             )}
+            {(build?.status === "done" || build?.status === "finalizing") && (
+              <a
+                href={`/api/download/${activeBuildId}`}
+                download
+                className="btn-secondary flex items-center gap-1.5 text-xs"
+                style={{ color: "#fff", borderColor: "#555" }}
+              >
+                <DownloadIcon size={12} />
+                <BL human="Download ZIP" ai="action=download_build_zip" />
+              </a>
+            )}
             <Link href="/history">
               <button className="btn-secondary flex items-center gap-1.5 text-xs">
                 <BL human="History" ai="nav=build_history" />
