@@ -11,7 +11,7 @@ const LAYER_ORDER: StackLayer[] = [
   "auth",
   "database",
   "payments",
-  "modelGateway",
+  // modelGateway removed from wizard — set via Settings cog (requires API keys)
   "storage",
   "email",
   "deploy",
