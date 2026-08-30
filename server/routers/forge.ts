@@ -1452,16 +1452,30 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
               type: "object",
               properties: { path: { type: "string" }, content: { type: "string" }, description: { type: "string" } },
               required: ["path", "content", "description"],
-              additionalProperties: false,
             },
           },
-          migrations: { type: "array", items: { type: "string" } },
+          migrations: {
+            type: "array",
+            items: {
+              oneOf: [
+                { type: "string" },
+                {
+                  type: "object",
+                  properties: { name: { type: "string" }, up: { type: "string" }, down: { type: "string" } },
+                },
+              ],
+            },
+          },
           envVars: { type: "array", items: { type: "string" } },
           summary: { type: "string" },
           summaryAI: { type: "string" },
+          confidenceScore: { type: "number" },
+          confidenceRationale: { type: "string" },
+          apiContracts: { type: "array" },
+          observabilityHooks: { type: "array" },
+          seedData: { type: "array" },
         },
-        required: ["files", "migrations", "envVars", "summary", "summaryAI"],
-        additionalProperties: false,
+        required: ["files", "envVars", "summary", "summaryAI"],
       };
 
       const beResult = await withRetry(
@@ -1540,16 +1554,18 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
               type: "object",
               properties: { path: { type: "string" }, content: { type: "string" }, description: { type: "string" } },
               required: ["path", "content", "description"],
-              additionalProperties: false,
             },
           },
           components: { type: "array", items: { type: "string" } },
           i18nKeys: { type: "array", items: { type: "string" } },
+          accessibilityNotes: { type: "array" },
+          performanceNotes: { type: "array" },
+          confidenceScore: { type: "number" },
+          confidenceRationale: { type: "string" },
           summary: { type: "string" },
           summaryAI: { type: "string" },
         },
-        required: ["files", "components", "i18nKeys", "summary", "summaryAI"],
-        additionalProperties: false,
+        required: ["files", "summary", "summaryAI"],
       };
 
       const feResult = await withRetry(
