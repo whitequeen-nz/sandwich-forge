@@ -9,8 +9,9 @@ import {
   type StackLayer,
 } from "@/lib/wizardData";
 import { trpc } from "@/lib/trpc";
-import { ArrowLeftIcon, SparklesIcon, FolderIcon, FileIcon, BookmarkIcon, Loader2Icon } from "lucide-react";
+import { ArrowLeftIcon, SparklesIcon, FolderIcon, FileIcon, BookmarkIcon, Loader2Icon, DownloadIcon } from "lucide-react";
 import { toast } from "sonner";
+import { wizardConfigToMarkdown, downloadMarkdown, saveSummarySnapshot } from "@/lib/recipeSummary";
 
 // Generate a file tree from wizard config
 function buildFileTree(config: ReturnType<typeof useWizard>["config"]): TreeNode[] {
@@ -214,6 +215,8 @@ export default function Step5Review() {
       config: serialized,
       estimatedCostCents: Math.round(total * 100),
     });
+    const md = wizardConfigToMarkdown(config);
+    saveSummarySnapshot(recipeName || config.projectName, md);
   };
 
   const startBuild = trpc.forge.start.useMutation({
@@ -399,6 +402,17 @@ export default function Step5Review() {
         <h3 className="font-bold text-sm mb-2 flex items-center gap-2">
           <FolderIcon size={14} />
           <BL human="Generated file tree preview" ai="output_file_tree_preview" />
+          <button
+            type="button"
+            className="ml-auto btn-secondary flex items-center gap-1.5 text-xs px-2 py-1"
+            onClick={() => {
+              downloadMarkdown(config.projectName || "recipe-summary", wizardConfigToMarkdown(config));
+              toast.success("Markdown downloaded");
+            }}
+          >
+            <DownloadIcon size={12} />
+            <BL human="Download .md" ai="action=download_md" />
+          </button>
         </h3>
         <div className="terminal file-tree p-4">
           <div className="dir mb-1">{config.projectName}/</div>
@@ -422,6 +436,19 @@ export default function Step5Review() {
           >
             <BookmarkIcon size={14} />
             <BL human={recipeSaved ? "Saved ✓" : "Save as Recipe"} ai={recipeSaved ? "recipe_saved" : "action=save_recipe"} />
+          </button>
+          <button
+            type="button"
+            className="btn-secondary flex items-center gap-1.5 text-sm"
+            onClick={() => {
+              const md = wizardConfigToMarkdown(config);
+              downloadMarkdown(config.projectName || "recipe-summary", md);
+              saveSummarySnapshot(config.projectName, md);
+              toast.success("Summary saved to History and downloaded");
+            }}
+          >
+            <DownloadIcon size={14} />
+            <BL human="Download .md" ai="action=download_md" />
           </button>
           <button
             onClick={handleStart}

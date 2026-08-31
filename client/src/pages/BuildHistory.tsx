@@ -17,8 +17,10 @@ import {
   FileIcon,
   PlusCircleIcon,
   MinusCircleIcon,
+  DownloadIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { loadSummarySnapshots, downloadMarkdown, buildRecordToMarkdown, type SummarySnapshot } from "@/lib/recipeSummary";
 
 type Build = {
   id: number;
@@ -357,6 +359,8 @@ export default function BuildHistory() {
   const { loadConfig } = useWizard();
   const [, navigate] = useLocation();
   const [selected, setSelected] = useState<number[]>([]);
+  const [snapshots] = useState<SummarySnapshot[]>(() => loadSummarySnapshots());
+  const [openSnap, setOpenSnap] = useState<SummarySnapshot | null>(null);
 
   const historyQuery = trpc.forge.history.useQuery({ limit: 50 });
 
@@ -371,6 +375,7 @@ export default function BuildHistory() {
   const builds = (historyQuery.data ?? []) as Build[];
 
   const toggleSelect = (id: number) => {
+    setOpenSnap(null);
     setSelected((prev) => {
       if (prev.includes(id)) return prev.filter((x) => x !== id);
       if (prev.length >= 2) return [prev[1]!, id];
@@ -426,7 +431,7 @@ export default function BuildHistory() {
           </div>
         )}
 
-        {!historyQuery.isLoading && builds.length === 0 && (
+        {!historyQuery.isLoading && builds.length === 0 && snapshots.length === 0 && (
           <div className="text-center py-16">
             <div className="text-5xl mb-4">📭</div>
             <h2 className="font-bold text-xl mb-2">
@@ -446,7 +451,7 @@ export default function BuildHistory() {
           </div>
         )}
 
-        {builds.length > 0 && (
+        {(builds.length > 0 || snapshots.length > 0) && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {/* Build list */}
             <div className="space-y-3">
@@ -470,6 +475,31 @@ export default function BuildHistory() {
                   </button>
                 </div>
               )}
+              {snapshots.length > 0 && (
+                <div className="mb-4">
+                  <div className="text-[10px] font-bold uppercase tracking-wider mb-2" style={{ color: "var(--ink-faint)" }}>
+                    Saved summaries
+                  </div>
+                  <div className="space-y-2">
+                    {snapshots.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className="card w-full text-left"
+                        onClick={() => {
+                          setOpenSnap(s);
+                          setSelected([]);
+                        }}
+                      >
+                        <div className="font-bold text-sm truncate">{s.projectName}</div>
+                        <div className="text-[11px]" style={{ color: "var(--ink-faint)" }}>
+                          {new Date(s.savedAt).toLocaleString()}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {builds.map((build) => (
                 <BuildCard
                   key={build.id}
@@ -482,10 +512,61 @@ export default function BuildHistory() {
               ))}
             </div>
 
-            {/* Compare panel */}
+            {/* Compare / snapshot panel */}
             <div className="lg:sticky lg:top-24 self-start">
-              {buildA && buildB ? (
+              {openSnap ? (
+                <div className="card">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="font-bold text-sm truncate">{openSnap.projectName}</div>
+                    <button
+                      className="btn-secondary flex items-center gap-1 text-xs px-2 py-1"
+                      onClick={() => downloadMarkdown(openSnap.projectName, openSnap.markdown)}
+                    >
+                      <DownloadIcon size={12} />
+                      <BL human="Download .md" ai="action=download_md" />
+                    </button>
+                  </div>
+                  <pre className="text-xs whitespace-pre-wrap overflow-auto max-h-[60vh]" style={{ fontFamily: "DM Mono, monospace" }}>
+                    {openSnap.markdown}
+                  </pre>
+                </div>
+              ) : buildA && buildB ? (
                 <ComparePanel buildA={buildA} buildB={buildB} />
+              ) : buildA && selected.length === 1 ? (
+                <div className="card">
+                  <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="font-bold text-sm truncate">{buildA.projectName}</div>
+                    <button
+                      className="btn-secondary flex items-center gap-1 text-xs px-2 py-1"
+                      onClick={() =>
+                        downloadMarkdown(
+                          buildA.projectName,
+                          buildRecordToMarkdown(buildA)
+                        )
+                      }
+                    >
+                      <DownloadIcon size={12} />
+                      <BL human="Download .md" ai="action=download_md" />
+                    </button>
+                  </div>
+                  <div className="text-xs space-y-1 mb-3" style={{ color: "var(--ink-dim)" }}>
+                    <div>Status: {buildA.status}</div>
+                    <div>Mode: {buildA.mode}</div>
+                  </div>
+                  <div className="text-[10px] uppercase tracking-wider mb-1" style={{ color: "var(--ink-faint)" }}>
+                    Stack
+                  </div>
+                  <div className="flex flex-wrap gap-1 mb-3">
+                    {buildA.stackSummary
+                      ? Object.entries(buildA.stackSummary).map(([k, v]) => (
+                          <span key={k} className="pill text-xs">{v}</span>
+                        ))
+                      : <span className="text-xs" style={{ color: "var(--ink-faint)" }}>Not recorded</span>}
+                  </div>
+                  <pre className="text-[11px] whitespace-pre-wrap overflow-auto max-h-48" style={{ fontFamily: "DM Mono, monospace" }}>
+                    {buildRecordToMarkdown(buildA)}
+                  </pre>
+                </div>
               ) : (
                 <div
                   className="rounded-2xl p-8 text-center"
