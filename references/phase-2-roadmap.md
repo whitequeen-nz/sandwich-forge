@@ -2,6 +2,8 @@
 
 Parked after Test Build #1 (2026-08-30). Build Phase 1 first, surface this once satisfied.
 
+**Not the 12-month product plan.** That list: `references/12-month-app-roadmap.md`.
+
 ---
 
 ## Phase 2 — Platform Expansion
