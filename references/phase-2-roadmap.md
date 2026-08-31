@@ -79,6 +79,14 @@ Parked 2026-08-31. The floating cost bar on wizard steps was removed — it cove
 - Card on Recipe summary stays the detail view; tally is the glanceable companion
 - Copy: estimates only; actual bill depends on usage
 
+**Recipe summary cost card — shopping-list / till receipt (Phase 2):**
+The Review card currently says “Coming soon”. When it works, it should read like a grocery till:
+- One line per paid choice (e.g. Stripe, Neon, Vercel, AWS S3, Resend) with a rough `/mo`
+- Free / skip tiles omitted or shown as `$0` only if truly free
+- **Total** at the bottom
+- Quiet footnote: estimates only — real bill depends on usage
+- Never show a lone `$0 / no paid services` while paid stack tiles are selected
+
 ---
 
 ## Trigger condition

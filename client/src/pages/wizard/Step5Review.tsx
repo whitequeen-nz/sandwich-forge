@@ -169,7 +169,7 @@ function TreeLine({
 export default function Step5Review() {
   const { config, next, back, setProjectName, setDefaultLocales, setActiveBuildId } = useWizard();
   const { mode: biMode } = useBilingual();
-  const { total, breakdown } = estimateMonthlyCost(config);
+  const { total } = estimateMonthlyCost(config);
   const tree = buildFileTree(config);
   const [showSaveRecipe, setShowSaveRecipe] = useState(false);
   const [recipeName, setRecipeName] = useState("");
@@ -323,52 +323,23 @@ export default function Step5Review() {
           </div>
         </div>
 
-        {/* Cost breakdown */}
+        {/* Cost — Phase 2: shopping-list receipt. Card is a placeholder until then. */}
         <div className="card">
           <h3 className="font-bold text-sm mb-3 flex items-center gap-2">
             <span>💰</span>
             <BL human="Est. 3rd-party software costs" ai="est_software_cost_usd" />
           </h3>
-          {breakdown.length === 0 ? (
-            <div className="text-center py-4">
-              <div
-                className="text-3xl font-bold"
-                style={{ fontFamily: "DM Mono, monospace" }}
-              >
-                $0
-              </div>
-              <div className="text-xs mt-1" style={{ color: "var(--success)" }}>
-                <BL human="No paid services required" ai="cost=0 | no_paid_services" />
-              </div>
+          <div className="text-center py-4">
+            <div className="text-sm font-bold mb-1">
+              <BL human="Coming soon" ai="cost_estimate=pending" />
             </div>
-          ) : (
-            <>
-              <div className="space-y-1.5 mb-3">
-                {breakdown.map((b, i) => (
-                  <div key={i} className="flex items-center justify-between text-xs">
-                    <span style={{ color: "var(--ink-faint)" }}>{b.label}</span>
-                    <span
-                      className="font-semibold"
-                      style={{ fontFamily: "DM Mono, monospace" }}
-                    >
-                      ${(b.cost / 100).toFixed(0)}/mo
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <div
-                className="flex items-center justify-between text-sm font-bold pt-2"
-                style={{ borderTop: "1px solid var(--line)" }}
-              >
-                <span>
-                  <BL human="Total" ai="total_monthly_usd" />
-                </span>
-                <span style={{ fontFamily: "DM Mono, monospace" }}>
-                  ${(total / 100).toFixed(0)}/mo
-                </span>
-              </div>
-            </>
-          )}
+            <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
+              <BL
+                human="We'll list each paid service like a till receipt — then a monthly total. Estimates only."
+                ai="phase2 | line_items + total"
+              />
+            </div>
+          </div>
         </div>
       </div>
 
