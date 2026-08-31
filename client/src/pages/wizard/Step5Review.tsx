@@ -423,23 +423,23 @@ export default function Step5Review() {
       </div>
 
       {/* CTA */}
-      <div className="mt-8 flex items-center justify-between">
-        <button onClick={back} className="btn-secondary flex items-center gap-2">
-          <ArrowLeftIcon size={14} />
-          <BL human="Back" ai="back" />
-        </button>
+      <div className="mt-8 flex flex-col gap-3">
         <div className="flex items-center gap-2">
+          <button onClick={back} className="btn-secondary flex items-center gap-2 shrink-0">
+            <ArrowLeftIcon size={14} />
+            <BL human="Back" ai="back" />
+          </button>
           <button
             onClick={() => setShowSaveRecipe(true)}
             disabled={recipeSaved}
-            className="btn-secondary flex items-center gap-1.5 text-sm disabled:opacity-60"
+            className="btn-secondary flex items-center gap-1.5 text-sm disabled:opacity-60 flex-1 justify-center min-w-0"
           >
             <BookmarkIcon size={14} />
             <BL human={recipeSaved ? "Saved ✓" : "Save as Recipe"} ai={recipeSaved ? "recipe_saved" : "action=save_recipe"} />
           </button>
           <button
             type="button"
-            className="btn-secondary flex items-center gap-1.5 text-sm"
+            className="btn-secondary flex items-center gap-1.5 text-sm flex-1 justify-center min-w-0"
             onClick={() => {
               const md = wizardConfigToMarkdown(config);
               downloadMarkdown(config.projectName || "recipe-summary", md);
@@ -450,18 +450,18 @@ export default function Step5Review() {
             <DownloadIcon size={14} />
             <BL human="Download .md" ai="action=download_md" />
           </button>
-          <button
-            onClick={handleStart}
-            disabled={startBuild.isPending}
-            className="btn-yellow flex items-center gap-2 text-base px-8 py-4 pulse-acid disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <SparklesIcon size={18} />
-            <BL
-              human={startBuild.isPending ? "Starting…" : "Make the Sandwich 🥪"}
-              ai={startBuild.isPending ? "initializing_build" : "TRIGGER_BUILD_SEQUENCE"}
-            />
-          </button>
         </div>
+        <button
+          onClick={handleStart}
+          disabled={startBuild.isPending}
+          className="btn-yellow w-full flex items-center justify-center gap-2 text-base px-8 py-4 pulse-acid disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          <SparklesIcon size={18} />
+          <BL
+            human={startBuild.isPending ? "Starting…" : "Make the Sandwich 🥪"}
+            ai={startBuild.isPending ? "initializing_build" : "TRIGGER_BUILD_SEQUENCE"}
+          />
+        </button>
       </div>
 
       {/* Save Recipe Modal */}
