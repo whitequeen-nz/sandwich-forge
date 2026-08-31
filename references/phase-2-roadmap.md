@@ -87,6 +87,10 @@ The Review card currently says “Coming soon”. When it works, it should read 
 - Quiet footnote: estimates only — real bill depends on usage
 - Never show a lone `$0 / no paid services` while paid stack tiles are selected
 
+### Partial ZIP from live build controls
+
+Parked 2026-09-01. Live **Save** is checkpoint + pin to History only. A download of files-so-far from the Pause/Play/Save/Stop strip is Phase 2 — not on the control row yet.
+
 ---
 
 ## Trigger condition

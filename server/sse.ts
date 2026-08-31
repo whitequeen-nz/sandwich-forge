@@ -18,6 +18,7 @@ import type { Express, Request, Response } from "express";
 import { eq, gt, and } from "drizzle-orm";
 import { getDb } from "./db";
 import { builds, buildLogs } from "../drizzle/schema";
+import { controlSnapshot } from "./_core/buildControl";
 
 // Active SSE connections: buildId → Set of Response objects
 const connections = new Map<number, Set<Response>>();
@@ -63,7 +64,7 @@ export function registerSSE(app: Express) {
           .limit(1);
 
         if (build) {
-          sendEvent(res, "status", { status: build.status, buildId });
+          sendEvent(res, "status", { status: build.status, buildId, ...controlSnapshot(buildId) });
           if (build.status === "done" || build.status === "failed") {
             sendEvent(res, "done", { status: build.status, buildId });
             res.end();
@@ -111,9 +112,10 @@ export function pushLog(buildId: number, log: Record<string, unknown>) {
 export function pushStatus(buildId: number, status: string) {
   const clients = connections.get(buildId);
   if (!clients || clients.size === 0) return;
+  const extra = controlSnapshot(buildId);
   for (const res of Array.from(clients)) {
     if (!res.writableEnded) {
-      sendEvent(res, "status", { status, buildId });
+      sendEvent(res, "status", { status, buildId, ...extra });
       if (status === "done" || status === "failed") {
         sendEvent(res, "done", { status, buildId });
         res.end();

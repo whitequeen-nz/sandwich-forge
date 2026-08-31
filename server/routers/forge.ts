@@ -4,6 +4,15 @@ import { router, publicProcedure } from "../_core/trpc";
 import { notifyOwner } from "../_core/notification";
 import { llmGateway } from "../adapters/llm";
 import { pushLog, pushStatus } from "../sse";
+import {
+  buildScope,
+  respectBuildControl,
+  pauseBuild,
+  resumeBuild,
+  cancelBuild,
+  isCancelled,
+  BuildCancelledError,
+} from "../_core/buildControl";
 import { createRepoWithFiles, sanitizeRepoName, getAuthenticatedUser, getAuthenticatedUserOrgs } from "../adapters/github";
 import {
   createRecoveryContext,
@@ -927,6 +936,8 @@ async function callLLM(
   schemaName: string,
   schema: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
+  const scopedId = buildScope.getStore();
+  if (scopedId) await respectBuildControl(scopedId);
   const resp = await llmGateway.complete({
     messages: [
       { role: "system", content: systemPrompt },
@@ -984,6 +995,9 @@ async function updateBuildStatus(
   status: string,
   extra?: Record<string, unknown>
 ) {
+  if (status !== "failed" && status !== "done") {
+    await respectBuildControl(buildId);
+  }
   const db = await getDb();
   if (!db) return;
   await db
@@ -1116,6 +1130,10 @@ async function runPeerReview(
 
 // ── Core orchestration (runs async after build is created) ────────────────────
 export async function runBuildOrchestration(buildId: number, config: WizardConfig, userId: number) {
+  return buildScope.run(buildId, () => runBuildOrchestrationScoped(buildId, config, userId));
+}
+
+async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig, userId: number) {
   const log = (
     agent: string,
     stage: string,
@@ -1801,6 +1819,22 @@ export async function runBuildOrchestration(buildId: number, config: WizardConfi
     // ── STAGE 8: Final security gate ───────────────────────────────────────
     await runFinalSecurityAndFinalize(buildId, config, architectOutput, backendOutput, frontendOutput, qaOutput, preflightOutput, recovery);
   } catch (err) {
+    if (err instanceof BuildCancelledError) {
+      await appendLog(
+        buildId,
+        "orchestrator",
+        "failed",
+        "info",
+        "⏹ Build stopped by builder — crew halted. Files so far are kept.",
+        "BUILD_STOPPED | by=builder"
+      );
+      const db = await getDb();
+      if (db) {
+        const [row] = await db.select().from(builds).where(eq(builds.id, buildId)).limit(1);
+        if (row) pushStatus(buildId, row.status);
+      }
+      return;
+    }
     const db = await getDb();
     if (db) {
       await db.update(builds).set({ status: "failed", errorMessage: String(err) }).where(eq(builds.id, buildId));
@@ -2000,6 +2034,7 @@ export const forgeRouter = router({
       const [build] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
       if (!build) throw new Error("Build not found");
       if (build.status !== "human-gate") throw new Error("Build is not at HITL gate");
+      if (isCancelled(input.buildId)) throw new Error("Build was stopped");
 
       await db.update(builds).set({
         hitlApproved: true,
@@ -2027,7 +2062,9 @@ export const forgeRouter = router({
       const secMeta = (secLog?.metadata as Record<string, unknown> | null) ?? {};
       const preflightOutput = secMeta["findings"] ? { findings: secMeta["findings"] } : {};
 
-      runFinalSecurityAndFinalize(input.buildId, config, architectOutput as Record<string, unknown>, backendOutput as Record<string, unknown>, frontendOutput as Record<string, unknown>, qaOutput as Record<string, unknown>, preflightOutput).catch(console.error);
+      buildScope.run(input.buildId, () =>
+        runFinalSecurityAndFinalize(input.buildId, config, architectOutput as Record<string, unknown>, backendOutput as Record<string, unknown>, frontendOutput as Record<string, unknown>, qaOutput as Record<string, unknown>, preflightOutput)
+      ).catch(console.error);
 
       return { success: true };
     }),
@@ -2070,6 +2107,81 @@ export const forgeRouter = router({
         .orderBy(buildLogs.id);
 
       return { build, logs };
+    }),
+
+  pause: publicProcedure
+    .input(z.object({ buildId: z.number() }))
+    .mutation(async ({ input }) => {
+      pauseBuild(input.buildId);
+      await appendLog(
+        input.buildId,
+        "system",
+        "human-gate",
+        "info",
+        "⏸ Builder paused the crew — no more LLM calls until Play.",
+        "BUILD_PAUSED | by=builder"
+      );
+      const db = await getDb();
+      if (db) {
+        const [row] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
+        if (row) pushStatus(input.buildId, row.status);
+      }
+      return { paused: true };
+    }),
+
+  resume: publicProcedure
+    .input(z.object({ buildId: z.number() }))
+    .mutation(async ({ input }) => {
+      if (isCancelled(input.buildId)) throw new Error("Build was stopped");
+      resumeBuild(input.buildId);
+      await appendLog(
+        input.buildId,
+        "system",
+        "human-gate",
+        "info",
+        "▶ Builder resumed — crew continuing from this stage.",
+        "BUILD_RESUMED | by=builder"
+      );
+      const db = await getDb();
+      if (db) {
+        const [row] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
+        if (row) pushStatus(input.buildId, row.status);
+      }
+      return { paused: false };
+    }),
+
+  stop: publicProcedure
+    .input(z.object({ buildId: z.number() }))
+    .mutation(async ({ input }) => {
+      cancelBuild(input.buildId);
+      await appendLog(
+        input.buildId,
+        "system",
+        "failed",
+        "info",
+        "⏹ Builder stopped the run. Files so far are kept. Use Re-run in History to start again.",
+        "BUILD_STOPPED | by=builder"
+      );
+      const db = await getDb();
+      if (db) {
+        const [row] = await db.select().from(builds).where(eq(builds.id, input.buildId)).limit(1);
+        if (row) pushStatus(input.buildId, row.status);
+      }
+      return { cancelled: true };
+    }),
+
+  checkpoint: publicProcedure
+    .input(z.object({ buildId: z.number() }))
+    .mutation(async ({ input }) => {
+      await appendLog(
+        input.buildId,
+        "system",
+        "human-gate",
+        "success",
+        "📌 Checkpoint pinned to History.",
+        "BUILD_CHECKPOINT | pin=history"
+      );
+      return { savedAt: new Date().toISOString() };
     }),
 
   // Build history

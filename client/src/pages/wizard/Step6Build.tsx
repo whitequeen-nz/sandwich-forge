@@ -12,8 +12,12 @@ import {
   UserCheckIcon,
   XCircleIcon,
   PlayIcon,
+  PauseIcon,
+  PinIcon,
+  SquareIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { saveSummarySnapshot, wizardConfigToMarkdown } from "@/lib/recipeSummary";
 
 type BuildStatus =
   | "queued"
@@ -89,6 +93,8 @@ export default function Step6Build() {
   const { mode: biMode } = useBilingual();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [buildStatus, setBuildStatus] = useState<BuildStatus>("queued");
+  const [paused, setPaused] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
   const [hitlReason, setHitlReason] = useState<string>("");
   const [rejectReason, setRejectReason] = useState("");
   const [showRejectInput, setShowRejectInput] = useState(false);
@@ -123,8 +129,10 @@ export default function Step6Build() {
 
     es.addEventListener("status", (e: MessageEvent) => {
       try {
-        const { status } = JSON.parse(e.data) as { status: BuildStatus };
-        setBuildStatus(status);
+        const data = JSON.parse(e.data) as { status: BuildStatus; paused?: boolean; cancelled?: boolean };
+        setBuildStatus(data.status);
+        if (typeof data.paused === "boolean") setPaused(data.paused);
+        if (typeof data.cancelled === "boolean") setCancelled(data.cancelled);
       } catch { /* ignore */ }
     });
 
@@ -197,6 +205,40 @@ export default function Step6Build() {
     onError: (e) => toast.error(`Rejection failed: ${e.message}`),
   });
 
+  const pauseMut = trpc.forge.pause.useMutation({
+    onSuccess: () => {
+      setPaused(true);
+      toast.success("Paused — crew will halt after this step");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const resumeMut = trpc.forge.resume.useMutation({
+    onSuccess: () => {
+      setPaused(false);
+      toast.success("Resumed");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const stopMut = trpc.forge.stop.useMutation({
+    onSuccess: () => {
+      setCancelled(true);
+      setPaused(false);
+      toast.success("Stopped — files so far are kept");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const checkpointMut = trpc.forge.checkpoint.useMutation({
+    onSuccess: () => {
+      const md = `${wizardConfigToMarkdown(config)}\n\n## Live status\n- Status: ${buildStatus}${paused ? " (paused)" : ""}${cancelled ? " (stopped)" : ""}\n`;
+      saveSummarySnapshot(config.projectName || "untitled", md);
+      toast.success("Checkpoint pinned to History");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const terminal = buildStatus === "done" || buildStatus === "failed" || cancelled;
+  const busy = pauseMut.isPending || resumeMut.isPending || stopMut.isPending || checkpointMut.isPending;
+
   // Auto-scroll terminal
   useEffect(() => {
     if (terminalRef.current) {
@@ -239,7 +281,10 @@ export default function Step6Build() {
               <BL human="Sandwich" ai="sandwich_forge" />
             </div>
             <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
-              <BL human="Building…" ai="STATUS=building" />
+              <BL
+                human={cancelled ? "Stopped" : paused ? "Paused" : "Building…"}
+                ai={cancelled ? "STATUS=stopped" : paused ? "STATUS=paused" : "STATUS=building"}
+              />
             </div>
           </div>
         </div>
@@ -295,6 +340,52 @@ export default function Step6Build() {
           </div>
         </div>
 
+        {/* Build controls — above the % ribbon so HITL + log drop with it */}
+        <div className="flex gap-2 mb-3">
+          <button
+            type="button"
+            className="btn-secondary flex-1 justify-center text-xs px-2 py-2"
+            disabled={terminal || paused || busy || !activeBuildId}
+            onClick={() => pauseMut.mutate({ buildId: activeBuildId! })}
+          >
+            <PauseIcon size={14} />
+            <BL human="Pause" ai="action=pause" />
+          </button>
+          <button
+            type="button"
+            className="btn-yellow flex-1 justify-center text-xs px-2 py-2"
+            disabled={terminal || !paused || busy || !activeBuildId}
+            onClick={() => resumeMut.mutate({ buildId: activeBuildId! })}
+          >
+            <PlayIcon size={14} />
+            <BL human="Play" ai="action=resume" />
+          </button>
+          <button
+            type="button"
+            className="btn-secondary flex-1 justify-center text-xs px-2 py-2"
+            disabled={!activeBuildId || checkpointMut.isPending}
+            onClick={() => checkpointMut.mutate({ buildId: activeBuildId! })}
+          >
+            <PinIcon size={14} />
+            <BL human="Save" ai="action=checkpoint" />
+          </button>
+          <button
+            type="button"
+            className="flex-1 justify-center text-xs px-2 py-2 rounded-full font-semibold inline-flex items-center gap-2"
+            style={{
+              background: "transparent",
+              color: "var(--coral-dark)",
+              border: "1.5px solid var(--coral-dark)",
+              opacity: terminal || busy || !activeBuildId ? 0.4 : 1,
+            }}
+            disabled={terminal || busy || !activeBuildId}
+            onClick={() => stopMut.mutate({ buildId: activeBuildId! })}
+          >
+            <SquareIcon size={12} fill="currentColor" />
+            <BL human="Stop" ai="action=stop" />
+          </button>
+        </div>
+
         {/* Progress bar */}
         <div className="mb-4">
           <div className="tally-bar">
@@ -324,8 +415,26 @@ export default function Step6Build() {
           </div>
         </div>
 
+        {cancelled && (
+          <div
+            className="rounded-2xl p-5 mb-4 animate-slide-up"
+            style={{ background: "rgba(96,0,0,0.06)", border: "1px solid var(--coral-dark)" }}
+          >
+            <div className="flex items-center gap-2 font-bold text-base mb-1" style={{ color: "var(--coral-dark)" }}>
+              <SquareIcon size={16} fill="currentColor" />
+              <BL human="Build stopped" ai="BUILD_STATUS=stopped" />
+            </div>
+            <p className="text-sm" style={{ color: "var(--ink-dim)" }}>
+              <BL
+                human="Crew halted. Files so far are kept. Re-run from History if you want another go."
+                ai="STOPPED | files_kept | ACTION=rerun_from_history"
+              />
+            </p>
+          </div>
+        )}
+
         {/* HITL Gate panel */}
-        {buildStatus === "human-gate" && (
+        {buildStatus === "human-gate" && !cancelled && (
           <div
             className="rounded-2xl p-5 mb-4 animate-slide-up"
             style={{
