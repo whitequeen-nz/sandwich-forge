@@ -1,18 +1,14 @@
 import { useWizard, WIZARD_STEPS, type WizardStep } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import BilingualToggle from "@/components/BilingualToggle";
-import { estimateMonthlyCost } from "@/lib/wizardData";
 import { CheckIcon, ChevronLeftIcon } from "lucide-react";
 import AppMenu from "@/components/AppMenu";
 import { useLocation } from "wouter";
 
 export default function WizardLayout({ children }: { children: React.ReactNode }) {
-  const { step, maxReached, config, goTo, resetWizard } = useWizard();
+  const { step, maxReached, goTo, resetWizard } = useWizard();
   const { mode } = useBilingual();
-  const { total, breakdown } = estimateMonthlyCost(config);
   const [, setLocation] = useLocation();
-
-  const totalDollars = (total / 100).toFixed(0);
 
   return (
     <div className="min-h-screen pb-40">
@@ -127,32 +123,6 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
 
       {/* ── Main content ── */}
       <main className="max-w-3xl mx-auto px-4 pb-8">{children}</main>
-
-      {/* ── Cost estimator bar (shown from step 1 onwards, hidden on build/done) ── */}
-      {step >= 1 && step <= 6 && (
-        <div className="cost-bar animate-slide-up">
-          <span style={{ color: "var(--ink-faint)", fontSize: "11px" }}>
-            <BL human="Est. 3rd-party" ai="est_software_usd" />
-          </span>
-          <span
-            className="font-bold text-base"
-            style={{ fontFamily: "DM Mono, monospace" }}
-          >
-            {total === 0 ? (
-              <BL human="No paid services" ai="cost=0" />
-            ) : (
-              `$${totalDollars}/mo`
-            )}
-          </span>
-          {breakdown.length > 0 && (
-            <span style={{ color: "var(--acid)", fontSize: "11px" }}>
-              {breakdown.length} paid{" "}
-              <BL human="service" ai="svc" />
-              {breakdown.length !== 1 ? "s" : ""}
-            </span>
-          )}
-        </div>
-      )}
 
       {/* ── Bilingual toggle ── */}
       <BilingualToggle />

@@ -68,6 +68,19 @@ More tiles in existing Database row:
 
 ---
 
+### Running cost tally (better banner)
+
+Parked 2026-08-31. The floating cost bar on wizard steps was removed — it covered Features, duplicated the Review cost card, and showed `$0` while paid stack tiles were selected. UX was worse than no banner.
+
+**Bring back in Phase 2 as a proper component, not the old overlay:**
+- Running tally of 3rd-party costs as the builder picks tiles (stack / sauce / packages)
+- Must actually sum `priceCents` from selected options — never show `$0` when paid services are in the recipe
+- Must not cover other UI (no sticky bar over Features)
+- Card on Recipe summary stays the detail view; tally is the glanceable companion
+- Copy: estimates only; actual bill depends on usage
+
+---
+
 ## Trigger condition
 
 Surface this doc when:
