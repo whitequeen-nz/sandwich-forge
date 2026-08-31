@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useWizard } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { BUILD_STAGES } from "@/lib/wizardData";
 import BilingualToggle from "@/components/BilingualToggle";
@@ -15,6 +16,7 @@ import {
   PauseIcon,
   PinIcon,
   SquareIcon,
+  HomeIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { saveSummarySnapshot, wizardConfigToMarkdown } from "@/lib/recipeSummary";
@@ -89,7 +91,8 @@ function stageProgress(status: BuildStatus): number {
 }
 
 export default function Step6Build() {
-  const { activeBuildId, next, config } = useWizard();
+  const { activeBuildId, next, config, goHome } = useWizard();
+  const [, setLocation] = useLocation();
   const { mode: biMode } = useBilingual();
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [buildStatus, setBuildStatus] = useState<BuildStatus>("queued");
@@ -289,6 +292,17 @@ export default function Step6Build() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn-ghost p-1.5"
+            title="Home"
+            onClick={() => {
+              goHome();
+              setLocation("/");
+            }}
+          >
+            <HomeIcon size={16} style={{ color: "var(--ink)" }} />
+          </button>
           <span
             className="pill text-xs"
             style={{ fontFamily: "DM Mono, monospace", color: AGENT_COLORS[BUILD_STAGES[Math.max(0, currentStageIdx)]?.agent ?? "orchestrator"] }}
