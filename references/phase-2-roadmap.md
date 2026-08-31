@@ -91,6 +91,14 @@ The Review card currently says “Coming soon”. When it works, it should read 
 
 Parked 2026-09-01. Live **Save** is checkpoint + pin to History only. A download of files-so-far from the Pause/Play/Save/Stop strip is Phase 2 — not on the control row yet.
 
+### Re-read the static kit hunt (`template` star list)
+
+Parked 2026-08-31. Van hunted static starters/boilers before Sandwich; she wants to **go through them again and actually read them** in Phase 2 (cherry-pick complementary files into the stack — not install whole repos, no aggregators).
+
+- List: [github.com/stars/melbazpeach-source/lists/template](https://github.com/stars/melbazpeach-source/lists/template/) — slug `template`, **45** items, almost all forks on `melbazpeach-source`
+- Fetch: GraphQL `user.lists` while `gh` is switched to peach. REST `/users/.../lists` 404s.
+- Do **not** inventory or clone the set until Van says start this item. Session together.
+
 ---
 
 ## Trigger condition
