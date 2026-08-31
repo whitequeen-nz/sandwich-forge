@@ -2,19 +2,13 @@ import { useWizard, WIZARD_STEPS, type WizardStep } from "@/contexts/WizardConte
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import BilingualToggle from "@/components/BilingualToggle";
 import { estimateMonthlyCost } from "@/lib/wizardData";
-import { CheckIcon, ChevronLeftIcon, LogOut, User, Settings } from "lucide-react";
-import { Link } from "wouter";
-import { useAuth } from "@/_core/hooks/useAuth";
-import { trpc } from "@/lib/trpc";
+import { CheckIcon, ChevronLeftIcon } from "lucide-react";
+import AppMenu from "@/components/AppMenu";
 
 export default function WizardLayout({ children }: { children: React.ReactNode }) {
   const { step, maxReached, config, goTo, resetWizard } = useWizard();
   const { mode } = useBilingual();
   const { total, breakdown } = estimateMonthlyCost(config);
-  const { user } = useAuth();
-  const logoutMutation = trpc.auth.logout.useMutation({
-    onSuccess: () => { window.location.href = "/"; },
-  });
 
   const totalDollars = (total / 100).toFixed(0);
 
@@ -57,38 +51,13 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
             <ChevronLeftIcon size={13} />
             <BL human="Gallery" ai="gallery" />
           </button>
-          <Link href="/settings/llm">
-            <button
-              className="btn-ghost p-1.5"
-              title="LLM Provider Settings"
-            >
-              <Settings size={14} style={{ color: "var(--ink-dim)" }} />
-            </button>
-          </Link>
           <span
             className="pill text-xs hidden sm:flex"
             style={{ fontFamily: "DM Mono, monospace" }}
           >
             {mode === "ai" ? "machine_mode" : mode === "both" ? "dual_mode" : "v0.1-alpha"}
           </span>
-          {user && (
-            <div className="flex items-center gap-1.5 ml-1">
-              <div
-                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold"
-                style={{ background: "var(--acid)", color: "#000" }}
-                title={user.name ?? user.email ?? "User"}
-              >
-                {user.name ? user.name[0].toUpperCase() : <User size={12} />}
-              </div>
-              <button
-                onClick={() => logoutMutation.mutate()}
-                className="btn-ghost p-1"
-                title="Sign out"
-              >
-                <LogOut size={13} style={{ color: "var(--ink-dim)" }} />
-              </button>
-            </div>
-          )}
+          <AppMenu />
         </div>
       </header>
 
