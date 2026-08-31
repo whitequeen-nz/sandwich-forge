@@ -63,6 +63,16 @@ Optional module Van selects during wizard. Templates for:
 
 ## Phase 1 Remaining (to complete before Phase 2)
 
+### UX Issues — found during Test Build #1 (2026-08-30)
+
+1. **No "View current build" button** — no way to jump to an active build from the gallery/home screen
+1a. **No way back to a build if you lose the screen** — if mobile app-switches or page reloads mid-build, the build continues server-side but there's no recovery path to reconnect to the console view
+2. **No History button in the nav** — `/history` route exists but there's no button to reach it; only accessible by typing the URL directly
+3. **History tiles don't click through** — tapping a build card in History does nothing; no detail view, no logs, no download
+4. **No export / share / preview functions** — Done screen has Download ZIP but no share link, no hosted preview, no "open in browser" for the generated app
+5. **No copy log text / save log text** — build console output can't be copied or saved; scrolls away and is lost
+6. **No pause and save progress** — mid-recipe: can't save a half-filled wizard and come back; mid-build: can't pause a running build and resume later
+
 ### P1a — Fix backend agent (BLOCKER)
 The backend LLM call returns empty `{}` because the JSON schema validation is failing.
 The prompt is asking for too much in one call — needs to be split or the schema relaxed.

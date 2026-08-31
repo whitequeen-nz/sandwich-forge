@@ -11,11 +11,12 @@ export const WIZARD_STEPS = [
   { id: 0, label: "Mode", labelAI: "mode_select" },
   { id: 1, label: "Stack", labelAI: "stack_config" },
   { id: 2, label: "Features", labelAI: "feature_flags" },
-  { id: 3, label: "Packages", labelAI: "pkg_mcp", optional: true },
-  { id: 4, label: "Crew", labelAI: "agent_crew" },
-  { id: 5, label: "Review", labelAI: "review_blueprint" },
-  { id: 6, label: "Build", labelAI: "build_exec" },
-  { id: 7, label: "Done", labelAI: "output_result" },
+  { id: 3, label: "The Sauce", labelAI: "in_app_templates", optional: true },
+  { id: 4, label: "Packages", labelAI: "pkg_mcp", optional: true },
+  { id: 5, label: "Crew", labelAI: "agent_crew" },
+  { id: 6, label: "Review", labelAI: "review_blueprint" },
+  { id: 7, label: "Build", labelAI: "build_exec" },
+  { id: 8, label: "Done", labelAI: "output_result" },
 ] as const;
 
 export type WizardStep = (typeof WIZARD_STEPS)[number]["id"];

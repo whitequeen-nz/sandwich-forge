@@ -144,10 +144,10 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
           <div className="progress-track flex-1">
             <div
               className="progress-fill"
-              style={{ width: `${Math.round((step / 7) * 100)}%` }}
+              style={{ width: `${Math.round((step / 8) * 100)}%` }}
             />
           </div>
-          <span className="tally-pct">{Math.round((step / 7) * 100)}%</span>
+          <span className="tally-pct">{Math.round((step / 8) * 100)}%</span>
         </div>
       </div>
 
@@ -155,7 +155,7 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
       <main className="max-w-3xl mx-auto px-4 pb-8">{children}</main>
 
       {/* ── Cost estimator bar (shown from step 1 onwards, hidden on build/done) ── */}
-      {step >= 1 && step <= 5 && (
+      {step >= 1 && step <= 6 && (
         <div className="cost-bar animate-slide-up">
           <span style={{ color: "var(--ink-faint)", fontSize: "11px" }}>
             <BL human="Est. 3rd-party" ai="est_software_usd" />
