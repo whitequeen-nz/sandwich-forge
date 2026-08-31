@@ -48,6 +48,7 @@ interface WizardContextValue {
   resetWizard: () => void;
   loadConfig: (config: WizardConfig) => void;
   skipGallery: () => void;
+  openRecipeSummary: () => void;
   togglePeerReview: (agentId: string) => void;
   setCompatibility: (c: import('@/lib/wizardData').CompatibilityConstraints) => void;
 }
@@ -223,6 +224,12 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
     setShowingGallery(false);
   }, []);
 
+  const openRecipeSummary = useCallback(() => {
+    setShowingGallery(false);
+    setStep(6);
+    setMaxReached((m) => (m < 6 ? 6 : m) as WizardStep);
+  }, []);
+
   return (
     <WizardContext.Provider
       value={{
@@ -235,6 +242,7 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
         back,
         showingGallery,
         skipGallery,
+        openRecipeSummary,
         setMode,
         setStack,
         toggleFeature,

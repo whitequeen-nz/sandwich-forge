@@ -20,6 +20,11 @@ function Router() {
           <Home />
         </AuthGate>
       </Route>
+      <Route path="/recipe">
+        <AuthGate>
+          <Home landOnReview />
+        </AuthGate>
+      </Route>
       <Route path="/history">
         <AuthGate>
           <BuildHistory />

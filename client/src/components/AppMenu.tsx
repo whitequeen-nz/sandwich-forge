@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "wouter";
-import { LogOut, User, Settings, Menu, X, History } from "lucide-react";
+import { LogOut, User, Settings, Menu, X, History, ClipboardList } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BL } from "@/contexts/BilingualContext";
@@ -95,6 +95,17 @@ export default function AppMenu() {
             >
               <History size={15} style={{ color: "var(--ink-dim)" }} />
               <BL human="History" ai="nav=history" />
+            </button>
+          </Link>
+
+          <Link href="/recipe">
+            <button
+              onClick={() => setOpen(false)}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left hover:opacity-80"
+              style={{ color: "var(--ink)" }}
+            >
+              <ClipboardList size={15} style={{ color: "var(--ink-dim)" }} />
+              <BL human="Recipe summary" ai="nav=recipe_summary" />
             </button>
           </Link>
 

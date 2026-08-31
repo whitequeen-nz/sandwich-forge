@@ -4,11 +4,13 @@ import BilingualToggle from "@/components/BilingualToggle";
 import { estimateMonthlyCost } from "@/lib/wizardData";
 import { CheckIcon, ChevronLeftIcon } from "lucide-react";
 import AppMenu from "@/components/AppMenu";
+import { useLocation } from "wouter";
 
 export default function WizardLayout({ children }: { children: React.ReactNode }) {
   const { step, maxReached, config, goTo, resetWizard } = useWizard();
   const { mode } = useBilingual();
   const { total, breakdown } = estimateMonthlyCost(config);
+  const [, setLocation] = useLocation();
 
   const totalDollars = (total / 100).toFixed(0);
 
@@ -44,7 +46,10 @@ export default function WizardLayout({ children }: { children: React.ReactNode }
 
         <div className="flex items-center gap-2">
           <button
-            onClick={resetWizard}
+            onClick={() => {
+              setLocation("/");
+              resetWizard();
+            }}
             className="btn-ghost flex items-center gap-1 text-xs"
             title="Back to gallery"
           >
