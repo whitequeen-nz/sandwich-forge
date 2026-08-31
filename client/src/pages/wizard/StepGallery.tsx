@@ -746,10 +746,38 @@ export default function StepGallery() {
           </div>
           <button
             onClick={handleScratch}
-            className="btn-ghost flex items-center gap-2 text-sm"
+            className="w-full rounded-2xl p-5 flex items-center gap-4 transition-all duration-200"
+            style={{
+              background: "var(--surface)",
+              border: "2px dashed var(--line)",
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--acid)";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.borderColor = "var(--line)";
+            }}
           >
-            <BL human="Start from scratch" ai="skip_gallery=true" />
-            <ArrowRightIcon size={14} />
+            <div
+              className="w-12 h-12 rounded-xl flex items-center justify-content-center flex-shrink-0"
+              style={{ background: "var(--acid-faint)", display: "flex", alignItems: "center", justifyContent: "center" }}
+            >
+              <SparklesIcon size={22} style={{ color: "var(--acid-dark)" }} />
+            </div>
+            <div className="text-left">
+              <div className="font-bold text-base tracking-tight mb-0.5">
+                <BL human="Start from scratch" ai="skip_gallery=true" />
+              </div>
+              <div className="text-xs" style={{ color: "var(--ink-faint)" }}>
+                <BL
+                  human="Configure every layer yourself — the crew will follow your exact choices."
+                  ai="wizard_flow=manual | all_layers=user_defined"
+                />
+              </div>
+            </div>
+            <div className="ml-auto">
+              <ZapIcon size={18} style={{ color: "var(--acid)" }} />
+            </div>
           </button>
         </div>
 
