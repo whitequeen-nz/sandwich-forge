@@ -4,6 +4,7 @@ import { useBilingual, BL } from "@/contexts/BilingualContext";
 import { trpc } from "@/lib/trpc";
 import { BUILD_STAGES } from "@/lib/wizardData";
 import BilingualToggle from "@/components/BilingualToggle";
+import AppMenu from "@/components/AppMenu";
 import {
   CheckIcon,
   ClockIcon,
@@ -251,6 +252,7 @@ export default function Step6Build() {
               ? BUILD_STAGES[Math.max(0, currentStageIdx)]?.labelAI ?? "queued"
               : BUILD_STAGES[Math.max(0, currentStageIdx)]?.label ?? "Queued"}
           </span>
+          <AppMenu />
         </div>
       </header>
 

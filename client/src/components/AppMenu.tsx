@@ -1,12 +1,14 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "wouter";
-import { LogOut, User, Settings, Menu, X, History, ClipboardList } from "lucide-react";
+import { LogOut, User, Settings, Menu, X, History, ClipboardList, Hammer } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BL } from "@/contexts/BilingualContext";
+import { useWizard } from "@/contexts/WizardContext";
 
 export default function AppMenu() {
   const { user } = useAuth();
+  const { activeBuildId } = useWizard();
   const [open, setOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const logoutMutation = trpc.auth.logout.useMutation({
@@ -97,6 +99,29 @@ export default function AppMenu() {
               <BL human="History" ai="nav=history" />
             </button>
           </Link>
+
+          {activeBuildId ? (
+            <Link href={`/build/${activeBuildId}`}>
+              <button
+                onClick={() => setOpen(false)}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left hover:opacity-80"
+                style={{ color: "var(--ink)" }}
+              >
+                <Hammer size={15} style={{ color: "var(--ink-dim)" }} />
+                <BL human="View current build" ai="nav=current_build" />
+              </button>
+            </Link>
+          ) : (
+            <button
+              disabled
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left opacity-40 cursor-not-allowed"
+              style={{ color: "var(--ink)" }}
+              title="No build in progress"
+            >
+              <Hammer size={15} style={{ color: "var(--ink-dim)" }} />
+              <BL human="View current build" ai="nav=current_build" />
+            </button>
+          )}
 
           <Link href="/recipe">
             <button

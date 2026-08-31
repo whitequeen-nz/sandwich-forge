@@ -8,6 +8,7 @@ import { BilingualProvider } from "./contexts/BilingualContext";
 import { WizardProvider } from "./contexts/WizardContext";
 import Home from "./pages/Home";
 import BuildHistory from "./pages/BuildHistory";
+import CurrentBuild from "./pages/CurrentBuild";
 import LLMSettings from "./pages/LLMSettings";
 import AuthGate from "./components/AuthGate";
 import BiambientPeach from "./components/BiambientPeach";
@@ -28,6 +29,18 @@ function Router() {
       <Route path="/history">
         <AuthGate>
           <BuildHistory />
+        </AuthGate>
+      </Route>
+      <Route path="/build/:id">
+        {(params) => (
+          <AuthGate>
+            <CurrentBuild id={params.id} />
+          </AuthGate>
+        )}
+      </Route>
+      <Route path="/build">
+        <AuthGate>
+          <CurrentBuild />
         </AuthGate>
       </Route>
       <Route path="/settings/llm">

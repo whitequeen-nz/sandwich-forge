@@ -55,11 +55,33 @@ interface WizardContextValue {
 
 const WizardContext = createContext<WizardContextValue>({} as WizardContextValue);
 
+const ACTIVE_BUILD_KEY = "sandwich-active-build-id";
+
+function readStoredBuildId(): number | null {
+  try {
+    const raw = localStorage.getItem(ACTIVE_BUILD_KEY);
+    const n = raw ? Number(raw) : NaN;
+    return Number.isFinite(n) && n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
 export function WizardProvider({ children }: { children: React.ReactNode }) {
   const [step, setStep] = useState<WizardStep>(0);
   const [maxReached, setMaxReached] = useState<WizardStep>(0);
-  const [activeBuildId, setActiveBuildId] = useState<number | null>(null);
+  const [activeBuildId, setActiveBuildIdRaw] = useState<number | null>(readStoredBuildId);
   const [showingGallery, setShowingGallery] = useState(true);
+
+  const setActiveBuildId = useCallback((id: number | null) => {
+    setActiveBuildIdRaw(id);
+    try {
+      if (id == null) localStorage.removeItem(ACTIVE_BUILD_KEY);
+      else localStorage.setItem(ACTIVE_BUILD_KEY, String(id));
+    } catch {
+      /* ignore quota */
+    }
+  }, []);
 
   // Restore config from localStorage on mount (survives mobile app-switching)
   const [config, setConfigRaw] = useState<WizardConfig>(() => {
@@ -209,7 +231,6 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
     setConfig(defaultWizardConfig());
     setStep(0);
     setMaxReached(0);
-    setActiveBuildId(null);
     setShowingGallery(true);
   }, []);
 
