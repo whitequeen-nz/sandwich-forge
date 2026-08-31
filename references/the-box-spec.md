@@ -105,12 +105,97 @@ The box shape does not change. The stack row grows.
 
 Parked higher-grade options (Phase 2+, not this draft’s build):
 
-- Task / queue API (jobs, retries, dead letters)
+- **FastAPI** as a first-class framework tile when Runtime = Python (today Python is a runtime desc only)
 - Docker Compose (local + prod-like)
 - Kubernetes manifests (deploy tile, not a default)
 - Whatever else we add the same way: a tile, a recipe line, a deterministic folder
 
 “Possibly enterprise ready” = the box can accept those tiles without a second product. Not “we pretend k8s exists today.”
+
+---
+
+## Pass two (confirmed)
+
+Builder drops their **HTML / TSX / JSX / CIH** (or any prototype) **into the box repo**, then runs **Existing App**. Real scan (Manus, when Van says done) reads what they added. Crew fills gaps only. Preservation-first. That is how the unique app gets completed — not by Sandwich inventing screens in Fresh.
+
+---
+
+## Inventory — professional deployed build
+
+Split every part into one of three buckets:
+
+- **BOX** — Sandwich always writes this (or writes it when the matching tile is on). Deterministic. Same every time.
+- **TILE** — optional recipe line. If they pick it, it belongs in the box. If they skip it, the skip is visible.
+- **POST** — *post app-build task*. Happens after the box exists. Human / account / money / their unique product. Sandwich does not pretend to finish it.
+
+### Already on your list
+
+| Part | Bucket | Notes |
+|---|---|---|
+| README | **BOX** | How to run *this box* (install, env names, scripts). Product story / marketing README = **POST** or filled on pass two. |
+| .gitignore | **BOX** | Always. Runtime-aware (node_modules vs venv vs dist). |
+| Howto | **BOX** | `docs/howto-dev.md` (local run, migrate, lint). Product how-tos = **POST**. |
+| Docs / code wiki | **TILE** | Starlight / Vitepress / Docusaurus *shell* if they want a docs site. Pages about *their* product = **POST**. |
+| Domain name | **POST** | Buy, DNS, point at deploy. **HITL: money + public words + network placement.** Box ships `APP_URL` env name only. |
+| Observability | **TILE** | Sentry / OpenTelemetry / log drain stubs + env names. Actual DSN / vendor account = **POST** (secrets). |
+| Rate limiting | **BOX** | Middleware stub + env (`RATE_LIMIT_*`). Vendor (Upstash, CF) = **TILE** if paid. |
+| Cloudflare | **TILE + POST** | We already have **Cloudflare Pages** as a Deploy tile (WAF/CDN/SSL *on their platform*). Custom domain, CF account, extra WAF rules = **POST**. |
+| CORS | **BOX** | Always, when there is an API. `ALLOWED_ORIGINS` in env. No account needed. |
+| SSL | **BOX-via-deploy** | Vercel / CF / Fly / Railway terminate TLS for their hostname. Custom domain cert = **POST** (often automatic once DNS is POST). |
+| Licence type | **TILE** | MIT / Apache / proprietary / UNLICENSED. Writes `LICENSE`. Choice is recipe; file is box. |
+
+### What else (the rest of a grown-up repo)
+
+**Always BOX (hygiene)**
+
+- `.editorconfig`, `.gitattributes`
+- `LICENSE` (once tile exists; until then default UNLICENSED / proprietary stub)
+- `.env.example` (names only, never values)
+- `package.json` / lockfile *or* `pyproject.toml` matching runtime
+- Health check `/health`
+- Error / empty states (Sauce 14)
+- 4 branches: `dev` / `staging` / `production` / `backup`
+- `CLAUDE.md` + `AGENTS.md` (agent-readable map of the box)
+- `demo/` folder (canon 6.14)
+
+**TILE (recipe, then box)**
+
+- CI: GitHub Actions (lint, typecheck, test, build) — DevOps already aims here
+- Docker + Compose
+- Dependabot / renovate
+- ISSUE + PR templates, `SECURITY.md`, `CODEOWNERS`
+- Tests (unit + e2e harness, not their business tests)
+- FastAPI (Python framework row)
+- Queue / workers (later — *not* “task API”)
+- k8s manifests
+- Status page
+- Feature flags
+- Backup / restore runbook for the *chosen* DB tile
+
+**POST (after the box)**
+
+- Buying the domain, DNS, email on that domain
+- Paying Cloudflare / Vercel / Neon / Stripe — **HITL money**
+- Pasting live API keys — **HITL secrets**
+- Unique screens, copy, brand, animations (the 5% that must not be guessed)
+- Unique business logic and data model of *this* idea
+- Store listings, analytics property IDs, Search Console
+- Legal *content* (ToS text for *this* company) — Sauce ships *pages*; lawyers fill them
+- Choosing production vs staging promotion (Suez Canal — only the builder)
+
+**HITL reminder:** money, secrets, network placement, public words. Domain + DNS + custom SSL sit on three of those four.
+
+---
+
+## Working back — what Sandwich includes vs post
+
+**Include in Fresh (the box)**  
+Anything that is the same every time and would be “quietly missing” if we skipped it: gitignore, README-how-to-run, CORS, rate-limit stub, env example, health, licence file, CI shape, Docker if tiled, Cloudflare Pages *config* if tiled, Sauce door handles, 4 branches.
+
+**Leave as post app-build**  
+Anything that needs *their* account, *their* money, *their* domain, or *their* unique UI/verbs. Pass two (drop HTML/TSX/JSX into the repo → Existing) is how those land without Sandwich inventing them.
+
+**Not a seventh agent.** If it isn’t a tile and isn’t hygiene, it waits for pass two.
 
 ---
 
