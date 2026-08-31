@@ -22,7 +22,7 @@ export default function CurrentBuild({ id }: { id?: string }) {
       enabled: !!buildId,
       refetchInterval: (query) => {
         const status = query.state.data?.build?.status;
-        if (!status || FINISHED.has(status)) return false;
+        if (!status || status === "done" || status === "failed") return false;
         return 4000;
       },
     }
