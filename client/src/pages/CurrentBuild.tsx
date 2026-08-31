@@ -7,8 +7,6 @@ import WizardLayout from "@/components/WizardLayout";
 import Step6Build from "./wizard/Step6Build";
 import Step7Done from "./wizard/Step7Done";
 
-const FINISHED = new Set(["done", "failed"]);
-
 export default function CurrentBuild({ id }: { id?: string }) {
   const { activeBuildId, setActiveBuildId } = useWizard();
   const fromUrl = id ? Number(id) : NaN;
@@ -92,6 +90,6 @@ export default function CurrentBuild({ id }: { id?: string }) {
   }
 
   const status = String(buildQuery.data.build.status ?? "");
-  if (FINISHED.has(status)) return <Step7Done />;
+  if (status === "done") return <Step7Done />;
   return <Step6Build />;
 }
