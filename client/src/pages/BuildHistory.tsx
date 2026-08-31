@@ -486,6 +486,7 @@ export default function BuildHistory() {
                         key={s.id}
                         type="button"
                         className="card w-full text-left"
+                        style={openSnap?.id === s.id ? { outline: "2px solid var(--acid)", borderColor: "var(--acid)" } : {}}
                         onClick={() => {
                           setOpenSnap(s);
                           setSelected([]);
@@ -493,11 +494,28 @@ export default function BuildHistory() {
                       >
                         <div className="font-bold text-sm truncate">{s.projectName}</div>
                         <div className="text-[11px]" style={{ color: "var(--ink-faint)" }}>
-                          {new Date(s.savedAt).toLocaleString()}
+                          {s.savedAt ? new Date(s.savedAt).toLocaleString() : ""}
                         </div>
                       </button>
                     ))}
                   </div>
+                  {openSnap && (
+                    <div className="card mt-2 lg:hidden">
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <div className="font-bold text-sm truncate">{openSnap.projectName}</div>
+                        <button
+                          className="btn-secondary flex items-center gap-1 text-xs px-2 py-1"
+                          onClick={() => downloadMarkdown(openSnap.projectName, openSnap.markdown)}
+                        >
+                          <DownloadIcon size={12} />
+                          <BL human="Download .md" ai="action=download_md" />
+                        </button>
+                      </div>
+                      <pre className="text-xs whitespace-pre-wrap overflow-auto max-h-[50vh]" style={{ fontFamily: "DM Mono, monospace" }}>
+                        {openSnap.markdown}
+                      </pre>
+                    </div>
+                  )}
                 </div>
               )}
               {builds.map((build) => (
@@ -557,8 +575,8 @@ export default function BuildHistory() {
                     Stack
                   </div>
                   <div className="flex flex-wrap gap-1 mb-3">
-                    {buildA.stackSummary
-                      ? Object.entries(buildA.stackSummary).map(([k, v]) => (
+                    {buildA.stackSummary && typeof buildA.stackSummary === "object" && !Array.isArray(buildA.stackSummary)
+                      ? Object.entries(buildA.stackSummary as Record<string, string>).map(([k, v]) => (
                           <span key={k} className="pill text-xs">{v}</span>
                         ))
                       : <span className="text-xs" style={{ color: "var(--ink-faint)" }}>Not recorded</span>}

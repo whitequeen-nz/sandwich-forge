@@ -53,39 +53,69 @@ export function wizardConfigToMarkdown(config: WizardConfig): string {
   return lines.join("\n");
 }
 
+function safeIso(value: unknown): string {
+  try {
+    const d = value instanceof Date ? value : new Date(String(value ?? ""));
+    if (Number.isNaN(d.getTime())) return String(value ?? "");
+    return d.toISOString();
+  } catch {
+    return String(value ?? "");
+  }
+}
+
+function asRecord(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    out[k] = v == null ? "" : String(v);
+  }
+  return out;
+}
+
+function asStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((v) => String(v));
+}
+
 export function buildRecordToMarkdown(build: {
-  projectName: string;
-  mode: string;
-  status: string;
-  createdAt: Date | string;
-  stackSummary: Record<string, string> | null;
-  featuresSummary: string[] | null;
-  outputFileTree: string[] | null;
-}): string {
-  const lines: string[] = [];
-  lines.push(`# ${build.projectName}`);
-  lines.push("");
-  lines.push(`Status: ${build.status}`);
-  lines.push(`Mode: ${build.mode}`);
-  lines.push(`Created: ${new Date(build.createdAt).toISOString()}`);
-  lines.push("");
-  lines.push("## Stack");
-  if (build.stackSummary && Object.keys(build.stackSummary).length) {
-    Object.entries(build.stackSummary).forEach(([k, v]) => lines.push(`- **${k}:** ${v}`));
-  } else {
-    lines.push("- (not recorded)");
-  }
-  lines.push("");
-  lines.push("## Features");
-  if (build.featuresSummary?.length) build.featuresSummary.forEach((f) => lines.push(`- ${f}`));
-  else lines.push("- (not recorded)");
-  lines.push("");
-  if (build.outputFileTree?.length) {
-    lines.push("## File tree");
-    build.outputFileTree.forEach((f) => lines.push(`- ${f}`));
+  projectName?: string | null;
+  mode?: string | null;
+  status?: string | null;
+  createdAt?: Date | string | null;
+  stackSummary?: unknown;
+  featuresSummary?: unknown;
+  outputFileTree?: unknown;
+} | null | undefined): string {
+  try {
+    if (!build) return "# (no build)\n";
+    const lines: string[] = [];
+    lines.push(`# ${build.projectName || "untitled"}`);
     lines.push("");
+    lines.push(`Status: ${build.status ?? "unknown"}`);
+    lines.push(`Mode: ${build.mode ?? "unknown"}`);
+    lines.push(`Created: ${safeIso(build.createdAt)}`);
+    lines.push("");
+    lines.push("## Stack");
+    const stack = asRecord(build.stackSummary);
+    const stackKeys = Object.keys(stack);
+    if (stackKeys.length) stackKeys.forEach((k) => lines.push(`- **${k}:** ${stack[k]}`));
+    else lines.push("- (not recorded)");
+    lines.push("");
+    lines.push("## Features");
+    const feats = asStringList(build.featuresSummary);
+    if (feats.length) feats.forEach((f) => lines.push(`- ${f}`));
+    else lines.push("- (not recorded)");
+    lines.push("");
+    const tree = asStringList(build.outputFileTree);
+    if (tree.length) {
+      lines.push("## File tree");
+      tree.forEach((f) => lines.push(`- ${f}`));
+      lines.push("");
+    }
+    return lines.join("\n");
+  } catch {
+    return `# ${build?.projectName || "untitled"}\n\n(Could not format this summary.)\n`;
   }
-  return lines.join("\n");
 }
 
 export function downloadMarkdown(filename: string, markdown: string) {
