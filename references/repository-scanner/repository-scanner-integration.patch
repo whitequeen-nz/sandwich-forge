@@ -1,0 +1,308 @@
+[1mdiff --git a/client/src/contexts/WizardContext.tsx b/client/src/contexts/WizardContext.tsx[m
+[1mindex b6d907f..3eb638d 100644[m
+[1m--- a/client/src/contexts/WizardContext.tsx[m
+[1m+++ b/client/src/contexts/WizardContext.tsx[m
+[36m@@ -43,6 +43,7 @@[m [minterface WizardContextValue {[m
+   setProjectName: (name: string) => void;[m
+   setDefaultLocales: (locales: string[]) => void;[m
+   setExistingRepoUrl: (url: string) => void;[m
+[32m+[m[32m  setRepositoryScan: (scan: import('@/lib/wizardData').RepositoryScanResult | undefined) => void;[m
+   setActiveBuildId: (id: number | null) => void;[m
+   resetWizard: () => void;[m
+   loadConfig: (config: WizardConfig) => void;[m
+[36m@@ -152,7 +153,11 @@[m [mexport function WizardProvider({ children }: { children: React.ReactNode }) {[m
+   }, []);[m
+ [m
+   const setExistingRepoUrl = useCallback((url: string) => {[m
+[31m-    setConfig((c) => ({ ...c, existingRepoUrl: url }));[m
+[32m+[m[32m    setConfig((c) => ({ ...c, existingRepoUrl: url, repositoryScan: undefined }));[m
+[32m+[m[32m  }, []);[m
+[32m+[m
+[32m+[m[32m  const setRepositoryScan = useCallback((scan: import('@/lib/wizardData').RepositoryScanResult | undefined) => {[m
+[32m+[m[32m    setConfig((c) => ({ ...c, repositoryScan: scan }));[m
+   }, []);[m
+ [m
+   const togglePeerReview = useCallback((agentId: string) => {[m
+[36m@@ -212,6 +217,7 @@[m [mexport function WizardProvider({ children }: { children: React.ReactNode }) {[m
+         setProjectName,[m
+         setDefaultLocales,[m
+         setExistingRepoUrl,[m
+[32m+[m[32m        setRepositoryScan,[m
+         setActiveBuildId,[m
+         resetWizard,[m
+         loadConfig,[m
+[1mdiff --git a/client/src/lib/wizardData.ts b/client/src/lib/wizardData.ts[m
+[1mindex 6a0af6f..c79c971 100644[m
+[1m--- a/client/src/lib/wizardData.ts[m
+[1m+++ b/client/src/lib/wizardData.ts[m
+[36m@@ -906,6 +906,31 @@[m [mexport const BUILD_STAGES = [[m
+ export type WizardMode = "fresh" | "frame" | "existing";[m
+ export type StubDepth = 0 | 1 | 2; // bare | commented | example-filled[m
+ [m
+[32m+[m[32mexport interface RepositoryScanLayer {[m
+[32m+[m[32m  layer: string;[m
+[32m+[m[32m  detected: string;[m
+[32m+[m[32m  confidence: number;[m
+[32m+[m[32m  evidencePaths: string[];[m
+[32m+[m[32m  status: "keep" | "gap";[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mexport interface RepositoryScanResult {[m
+[32m+[m[32m  repoUrl: string;[m
+[32m+[m[32m  fullName: string;[m
+[32m+[m[32m  defaultBranch: string;[m
+[32m+[m[32m  private: boolean;[m
+[32m+[m[32m  scannedAt: string;[m
+[32m+[m[32m  filesScanned: number;[m
+[32m+[m[32m  truncated: boolean;[m
+[32m+[m[32m  packageManagers: string[];[m
+[32m+[m[32m  languages: string[];[m
+[32m+[m[32m  scripts: string[];[m
+[32m+[m[32m  layers: RepositoryScanLayer[];[m
+[32m+[m[32m  missingCapabilities: string[];[m
+[32m+[m[32m  topLevelPaths: string[];[m
+[32m+[m[32m  evidence: Record<string, string>;[m
+[32m+[m[32m}[m
+[32m+[m
+ export interface WizardConfig {[m
+   mode: WizardMode;[m
+   projectName: string;[m
+[36m@@ -919,6 +944,8 @@[m [mexport interface WizardConfig {[m
+   stubDepth: StubDepth;[m
+   claimedLayers: Set<StackLayer>;[m
+   existingRepoUrl: string;[m
+[32m+[m[32m  /** Deterministic evidence collected from the existing repository scanner. */[m
+[32m+[m[32m  repositoryScan?: RepositoryScanResult;[m
+   /** Per-agent peer review toggles — key = agent id, value = enabled */[m
+   peerReview: Record<string, boolean>;[m
+   /** Compatibility constraints for version-flex autonomy */[m
+[36m@@ -978,6 +1005,7 @@[m [mexport function defaultWizardConfig(): WizardConfig {[m
+     stubDepth: 1,[m
+     claimedLayers: new Set(),[m
+     existingRepoUrl: "",[m
+[32m+[m[32m    repositoryScan: undefined,[m
+     peerReview: Object.fromEntries(AGENTS.map((a) => [a.id, true])),[m
+     compatibility: {[m
+       nodeVersion: "",[m
+[1mdiff --git a/client/src/pages/wizard/Step0Mode.tsx b/client/src/pages/wizard/Step0Mode.tsx[m
+[1mindex c866b31..8da788e 100644[m
+[1m--- a/client/src/pages/wizard/Step0Mode.tsx[m
+[1m+++ b/client/src/pages/wizard/Step0Mode.tsx[m
+[36m@@ -1,5 +1,6 @@[m
+ import { useWizard } from "@/contexts/WizardContext";[m
+ import { useBilingual, BL } from "@/contexts/BilingualContext";[m
+[32m+[m[32mimport { trpc } from "@/lib/trpc";[m
+ import type { WizardMode, StubDepth, StackLayer } from "@/lib/wizardData";[m
+ import { STACK } from "@/lib/wizardData";[m
+ import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon, ChevronDownIcon, ChevronUpIcon, CpuIcon } from "lucide-react";[m
+[36m@@ -67,52 +68,41 @@[m [mconst STUB_DEPTHS: { id: StubDepth; label: string; labelAI: string; det: string[m
+   },[m
+ ];[m
+ [m
+[31m-// Simulated detection result for "existing" mode[m
+[31m-const DETECTED_LAYERS: Partial<Record<StackLayer, { detected: string; keep: boolean }>> = {[m
+[31m-  runtime: { detected: "Node.js 20", keep: true },[m
+[31m-  framework: { detected: "Next.js 14", keep: true },[m
+[31m-  styling: { detected: "Tailwind CSS 3", keep: true },[m
+[31m-  api: { detected: "REST (Express)", keep: false },[m
+[31m-  auth: { detected: "None", keep: false },[m
+[31m-  database: { detected: "PostgreSQL (raw)", keep: true },[m
+[31m-};[m
+[31m-[m
+ export default function Step0Mode() {[m
+[31m-  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl, setCompatibility } =[m
+[32m+[m[32m  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl, setRepositoryScan, setCompatibility } =[m
+     useWizard();[m
+   const [showCompat, setShowCompat] = useState(false);[m
+   const { mode: biMode } = useBilingual();[m
+   const [scanning, setScanning] = useState(false);[m
+[31m-  const [scanned, setScanned] = useState(false);[m
+   const [scanLog, setScanLog] = useState<string[]>([]);[m
+[32m+[m[32m  const [scanError, setScanError] = useState<string | null>(null);[m
+[32m+[m[32m  const scanRepository = trpc.repository.scan.useMutation();[m
+ [m
+   const handleModeSelect = (m: WizardMode) => {[m
+     setMode(m);[m
+[31m-    setScanned(false);[m
+     setScanLog([]);[m
+[32m+[m[32m    setScanError(null);[m
+[32m+[m[32m    setRepositoryScan(undefined);[m
+   };[m
+ [m
+[31m-  const handleScan = async () => {[m
+[31m-    if (!config.existingRepoUrl) return;[m
+[32m+[m[32m  const handleScan = () => {[m
+[32m+[m[32m    if (!config.existingRepoUrl || scanRepository.isPending) return;[m
+     setScanning(true);[m
+[31m-    setScanLog([]);[m
+[31m-    const lines = [[m
+[31m-      "→ Cloning repo metadata…",[m
+[31m-      "→ Detecting package.json…",[m
+[31m-      "✓ Runtime: Node.js 20 detected",[m
+[31m-      "✓ Framework: Next.js 14 detected",[m
+[31m-      "✓ Styling: Tailwind CSS 3 detected",[m
+[31m-      "✓ Database: PostgreSQL (raw pg) detected",[m
+[31m-      "⚠ Auth: none detected — gap identified",[m
+[31m-      "⚠ API layer: REST/Express — tRPC gap identified",[m
+[31m-      "✓ Scan complete — 4 layers detected, 2 gaps found",[m
+[31m-    ];[m
+[31m-    for (const line of lines) {[m
+[31m-      await new Promise((r) => setTimeout(r, 320));[m
+[31m-      setScanLog((prev) => [...prev, line]);[m
+[31m-    }[m
+[31m-    setScanning(false);[m
+[31m-    setScanned(true);[m
+[32m+[m[32m    setScanError(null);[m
+[32m+[m[32m    setScanLog(["→ Validating repository URL…", "→ Reading repository tree and configuration files (read-only)…"]);[m
+[32m+[m[32m    scanRepository.mutate({ repoUrl: config.existingRepoUrl, githubToken: sessionStorage.getItem("sandwich_github_pat") ?? undefined }, {[m
+[32m+[m[32m      onSuccess: (result) => {[m
+[32m+[m[32m        setRepositoryScan(result);[m
+[32m+[m[32m        setScanning(false);[m
+[32m+[m[32m        setScanLog([[m
+[32m+[m[32m          `✓ ${result.fullName} — default branch ${result.defaultBranch}`,[m
+[32m+[m[32m          `✓ Inspected ${result.filesScanned} files${result.truncated ? " (tree truncated at safety limit)" : ""}`,[m
+[32m+[m[32m          ...result.layers.map((layer) => `${layer.status === "keep" ? "✓" : "⚠"} ${layer.layer}: ${layer.detected}${layer.status === "gap" ? " — gap identified" : ""}`),[m
+[32m+[m[32m          `✓ Scan complete — ${result.layers.filter((layer) => layer.status === "keep").length} detected, ${result.missingCapabilities.length} gaps found`,[m
+[32m+[m[32m        ]);[m
+[32m+[m[32m      },[m
+[32m+[m[32m      onError: (error) => { setScanning(false); setScanError(error.message); setScanLog((prev) => [...prev, `✕ Scan failed: ${error.message}`]); },[m
+[32m+[m[32m    });[m
+   };[m
+ [m
+   return ([m
+[36m@@ -287,7 +277,7 @@[m [mexport default function Step0Mode() {[m
+           </div>[m
+ [m
+           {/* Scan console */}[m
+[31m-          {(scanning || scanned) && ([m
+[32m+[m[32m          {(scanning || config.repositoryScan || scanError) && ([m
+             <div className="terminal animate-fade-in">[m
+               {scanLog.map((line, i) => ([m
+                 <div[m
+[36m@@ -312,30 +302,30 @@[m [mexport default function Step0Mode() {[m
+           )}[m
+ [m
+           {/* Reconcile panel */}[m
+[31m-          {scanned && ([m
+[32m+[m[32m          {config.repositoryScan && ([m
+             <div className="animate-fade-in space-y-2">[m
+               <h3 className="font-bold text-sm flex items-center gap-2">[m
+                 <FrameIcon size={14} />[m
+                 <BL human="Detected layers" ai="detected_layers_reconcile" />[m
+               </h3>[m
+[31m-              {(Object.keys(DETECTED_LAYERS) as StackLayer[]).map((layer) => {[m
+[31m-                const det = DETECTED_LAYERS[layer]!;[m
+[32m+[m[32m              {config.repositoryScan.layers.map((det) => {[m
+[32m+[m[32m                const layer = det.layer as StackLayer;[m
+                 return ([m
+                   <div[m
+                     key={layer}[m
+[31m-                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${det.keep ? "border border-[rgba(0,180,115,0.3)] bg-[rgba(0,180,115,0.05)]" : "border border-[rgba(255,107,91,0.35)] bg-[rgba(255,107,91,0.05)]"}`}[m
+[32m+[m[32m                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${det.status === "keep" ? "border border-[rgba(0,180,115,0.3)] bg-[rgba(0,180,115,0.05)]" : "border border-[rgba(255,107,91,0.35)] bg-[rgba(255,107,91,0.05)]"}`}[m
+                   >[m
+                     <span[m
+                       className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold flex-none"[m
+                       style={{[m
+[31m-                        background: det.keep ? "var(--success)" : "var(--coral)",[m
+[32m+[m[32m                        background: det.status === "keep" ? "var(--success)" : "var(--coral)",[m
+                         color: "#fff",[m
+                       }}[m
+                     >[m
+[31m-                      {det.keep ? "✓" : "!"}[m
+[32m+[m[32m                      {det.status === "keep" ? "✓" : "!"}[m
+                     </span>[m
+                     <span className="font-semibold min-w-24 text-xs">[m
+[31m-                      {biMode === "ai" ? STACK[layer].labelAI : STACK[layer].label}[m
+[32m+[m[32m                      {STACK[layer] ? (biMode === "ai" ? STACK[layer].labelAI : STACK[layer].label) : det.layer}[m
+                     </span>[m
+                     <span className="flex-1 text-xs" style={{ color: "var(--ink-dim)" }}>[m
+                       {det.detected}[m
+[36m@@ -343,7 +333,7 @@[m [mexport default function Step0Mode() {[m
+                     <span[m
+                       className="text-[10px] font-bold rounded-full px-2 py-0.5"[m
+                       style={[m
+[31m-                        det.keep[m
+[32m+[m[32m                        det.status === "keep"[m
+                           ? {[m
+                               background: "#fff",[m
+                               border: "1px solid rgba(0,180,115,0.4)",[m
+[36m@@ -355,7 +345,7 @@[m [mexport default function Step0Mode() {[m
+                             }[m
+                       }[m
+                     >[m
+[31m-                      {det.keep[m
+[32m+[m[32m                      {det.status === "keep"[m
+                         ? biMode === "ai"[m
+                           ? "keep"[m
+                           : "Keep"[m
+[1mdiff --git a/client/src/pages/wizard/Step5Review.tsx b/client/src/pages/wizard/Step5Review.tsx[m
+[1mindex 8dd4cb0..86b73c9 100644[m
+[1m--- a/client/src/pages/wizard/Step5Review.tsx[m
+[1m+++ b/client/src/pages/wizard/Step5Review.tsx[m
+[36m@@ -202,6 +202,7 @@[m [mexport default function Step5Review() {[m
+       stubDepth: config.stubDepth,[m
+       claimedLayers: Array.from(config.claimedLayers),[m
+       existingRepoUrl: config.existingRepoUrl,[m
+[32m+[m[32m      repositoryScan: config.repositoryScan,[m
+       peerReview: config.peerReview,[m
+       compatibility: config.compatibility,[m
+     };[m
+[36m@@ -241,6 +242,7 @@[m [mexport default function Step5Review() {[m
+       stubDepth: config.stubDepth,[m
+       claimedLayers: Array.from(config.claimedLayers),[m
+       existingRepoUrl: config.existingRepoUrl,[m
+[32m+[m[32m      repositoryScan: config.repositoryScan,[m
+       peerReview: config.peerReview,[m
+       compatibility: config.compatibility,[m
+     };[m
+[1mdiff --git a/server/routers.ts b/server/routers.ts[m
+[1mindex 2fcfb50..56dae3b 100644[m
+[1m--- a/server/routers.ts[m
+[1m+++ b/server/routers.ts[m
+[36m@@ -5,6 +5,7 @@[m [mimport { publicProcedure, router } from "./_core/trpc";[m
+ import { forgeRouter } from "./routers/forge";[m
+ import { recipesRouter } from "./routers/recipes";[m
+ import { llmSettingsRouter } from "./routers/llmSettings";[m
+[32m+[m[32mimport { repositoryScannerRouter } from "./routers/repositoryScanner";[m
+ [m
+ export const appRouter = router({[m
+   system: systemRouter,[m
+[36m@@ -21,6 +22,7 @@[m [mexport const appRouter = router({[m
+   forge: forgeRouter,[m
+   recipes: recipesRouter,[m
+   llm: llmSettingsRouter,[m
+[32m+[m[32m  repository: repositoryScannerRouter,[m
+ });[m
+ [m
+ export type AppRouter = typeof appRouter;[m
+[1mdiff --git a/server/routers/forge.ts b/server/routers/forge.ts[m
+[1mindex 63babb1..387ee4f 100644[m
+[1m--- a/server/routers/forge.ts[m
+[1m+++ b/server/routers/forge.ts[m
+[36m@@ -30,6 +30,9 @@[m [mconst CompatibilitySchema = z.object({[m
+   customConstraints: z.string().default(""),[m
+ });[m
+ [m
+[32m+[m[32mconst RepositoryScanLayerSchema = z.object({ layer: z.string(), detected: z.string(), confidence: z.number().min(0).max(1), evidencePaths: z.array(z.string()), status: z.enum(["keep", "gap"]) });[m
+[32m+[m[32mconst RepositoryScanSchema = z.object({ repoUrl: z.string().url(), fullName: z.string(), defaultBranch: z.string(), private: z.boolean(), scannedAt: z.string(), filesScanned: z.number().int().nonnegative(), truncated: z.boolean(), packageManagers: z.array(z.string()), languages: z.array(z.string()), scripts: z.array(z.string()), layers: z.array(RepositoryScanLayerSchema), missingCapabilities: z.array(z.string()), topLevelPaths: z.array(z.string()), evidence: z.record(z.string(), z.string()) });[m
+[32m+[m
+ const WizardConfigSchema = z.object({[m
+   mode: z.enum(["fresh", "frame", "existing"]),[m
+   projectName: z.string().min(1).max(128),[m
+[36m@@ -44,6 +47,7 @@[m [mconst WizardConfigSchema = z.object({[m
+   stubDepth: z.union([z.literal(0), z.literal(1), z.literal(2)]),[m
+   claimedLayers: z.array(z.string()),[m
+   existingRepoUrl: z.string().optional(),[m
+[32m+[m[32m  repositoryScan: RepositoryScanSchema.optional(),[m
+   compatibility: CompatibilitySchema.default({ nodeVersion: "", browserTarget: "", iosVersion: "", androidVersion: "", legacyMode: false, customConstraints: "" }),[m
+ });[m
+ [m
+[36m@@ -95,7 +99,7 @@[m [mProject config:[m
+ - Locales: ${config.defaultLocales.join(", ")}[m
+ - Agents active: ${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(", ")}[m
+ - Stub depth: ${config.stubDepth} (0=bare, 1=commented, 2=example-filled)[m
+[31m-- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${config.existingRepoUrl ? `\n- Existing repo URL: ${config.existingRepoUrl} — analyse this repo's structure and conventions when planning the file tree and conventions. Preserve existing patterns where possible.` : ""}${compatContext(config.compatibility)}[m
+[32m+[m[32m- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${config.existingRepoUrl ? `\n- Existing repo URL: ${config.existingRepoUrl} — analyse this repo's structure and conventions when planning the file tree and conventions. Preserve existing patterns where possible.` : ""}${config.repositoryScan ? `\n\nEVIDENCE-BACKED REPOSITORY SCAN (deterministic; treat as source of truth):\n${JSON.stringify(config.repositoryScan, null, 2)}\nDo not invent repository facts beyond this evidence. Preserve detected layers marked keep and fill only explicit gaps.` : ""}${compatContext(config.compatibility)}[m
+ [m
+ SDLC PHASE AWARENESS:[m
+ You are planning Phase 1 (Architecture & Design) of a 6-phase SDLC:[m

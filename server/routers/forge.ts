@@ -39,6 +39,9 @@ const CompatibilitySchema = z.object({
   customConstraints: z.string().default(""),
 });
 
+const RepositoryScanLayerSchema = z.object({ layer: z.string(), detected: z.string(), confidence: z.number().min(0).max(1), evidencePaths: z.array(z.string()), status: z.enum(["keep", "gap"]) });
+const RepositoryScanSchema = z.object({ repoUrl: z.string().url(), fullName: z.string(), defaultBranch: z.string(), private: z.boolean(), scannedAt: z.string(), filesScanned: z.number().int().nonnegative(), truncated: z.boolean(), packageManagers: z.array(z.string()), languages: z.array(z.string()), scripts: z.array(z.string()), layers: z.array(RepositoryScanLayerSchema), missingCapabilities: z.array(z.string()), topLevelPaths: z.array(z.string()), evidence: z.record(z.string(), z.string()) });
+
 const WizardConfigSchema = z.object({
   mode: z.enum(["fresh", "frame", "existing"]),
   projectName: z.string().min(1).max(128),
@@ -53,6 +56,7 @@ const WizardConfigSchema = z.object({
   stubDepth: z.union([z.literal(0), z.literal(1), z.literal(2)]),
   claimedLayers: z.array(z.string()),
   existingRepoUrl: z.string().optional(),
+  repositoryScan: RepositoryScanSchema.optional(),
   compatibility: CompatibilitySchema.default({ nodeVersion: "", browserTarget: "", iosVersion: "", androidVersion: "", legacyMode: false, customConstraints: "" }),
 });
 
@@ -104,7 +108,7 @@ Project config:
 - Locales: ${config.defaultLocales.join(", ")}
 - Agents active: ${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(", ")}
 - Stub depth: ${config.stubDepth} (0=bare, 1=commented, 2=example-filled)
-- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${config.existingRepoUrl ? `\n- Existing repo URL: ${config.existingRepoUrl} — analyse this repo's structure and conventions when planning the file tree and conventions. Preserve existing patterns where possible.` : ""}${compatContext(config.compatibility)}
+- Claimed layers (user owns, leave as stubs): ${config.claimedLayers.join(", ") || "none"}${config.existingRepoUrl ? `\n- Existing repo URL: ${config.existingRepoUrl} — analyse this repo's structure and conventions when planning the file tree and conventions. Preserve existing patterns where possible.` : ""}${config.repositoryScan ? `\n\nEVIDENCE-BACKED REPOSITORY SCAN (deterministic; treat as source of truth):\n${JSON.stringify(config.repositoryScan, null, 2)}\nDo not invent repository facts beyond this evidence. Preserve detected layers marked keep and fill only explicit gaps.` : ""}${compatContext(config.compatibility)}
 
 SDLC PHASE AWARENESS:
 You are planning Phase 1 (Architecture & Design) of a 6-phase SDLC:

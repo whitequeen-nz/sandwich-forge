@@ -203,6 +203,7 @@ export default function Step5Review() {
       stubDepth: config.stubDepth,
       claimedLayers: Array.from(config.claimedLayers),
       existingRepoUrl: config.existingRepoUrl,
+      repositoryScan: config.repositoryScan,
       peerReview: config.peerReview,
       compatibility: config.compatibility,
     };
@@ -244,6 +245,7 @@ export default function Step5Review() {
       stubDepth: config.stubDepth,
       claimedLayers: Array.from(config.claimedLayers),
       existingRepoUrl: config.existingRepoUrl,
+      repositoryScan: config.repositoryScan,
       peerReview: config.peerReview,
       compatibility: config.compatibility,
     };

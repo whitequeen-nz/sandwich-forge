@@ -44,6 +44,7 @@ interface WizardContextValue {
   setProjectName: (name: string) => void;
   setDefaultLocales: (locales: string[]) => void;
   setExistingRepoUrl: (url: string) => void;
+  setRepositoryScan: (scan: import('@/lib/wizardData').RepositoryScanResult | undefined) => void;
   setActiveBuildId: (id: number | null) => void;
   resetWizard: () => void;
   loadConfig: (config: WizardConfig) => void;
@@ -211,7 +212,11 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setExistingRepoUrl = useCallback((url: string) => {
-    setConfig((c) => ({ ...c, existingRepoUrl: url }));
+    setConfig((c) => ({ ...c, existingRepoUrl: url, repositoryScan: undefined }));
+  }, []);
+
+  const setRepositoryScan = useCallback((scan: import('@/lib/wizardData').RepositoryScanResult | undefined) => {
+    setConfig((c) => ({ ...c, repositoryScan: scan }));
   }, []);
 
   const togglePeerReview = useCallback((agentId: string) => {
@@ -282,6 +287,7 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
         setProjectName,
         setDefaultLocales,
         setExistingRepoUrl,
+        setRepositoryScan,
         setActiveBuildId,
         resetWizard,
         loadConfig,

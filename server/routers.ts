@@ -5,6 +5,7 @@ import { publicProcedure, router } from "./_core/trpc";
 import { forgeRouter } from "./routers/forge";
 import { recipesRouter } from "./routers/recipes";
 import { llmSettingsRouter } from "./routers/llmSettings";
+import { repositoryScannerRouter } from "./routers/repositoryScanner";
 
 export const appRouter = router({
   system: systemRouter,
@@ -21,6 +22,7 @@ export const appRouter = router({
   forge: forgeRouter,
   recipes: recipesRouter,
   llm: llmSettingsRouter,
+  repository: repositoryScannerRouter,
 });
 
 export type AppRouter = typeof appRouter;

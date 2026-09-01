@@ -1,5 +1,6 @@
 import { useWizard } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
+import { trpc } from "@/lib/trpc";
 import type { WizardMode, StubDepth, StackLayer } from "@/lib/wizardData";
 import { STACK } from "@/lib/wizardData";
 import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon, ChevronDownIcon, ChevronUpIcon, CpuIcon } from "lucide-react";
@@ -67,52 +68,41 @@ const STUB_DEPTHS: { id: StubDepth; label: string; labelAI: string; det: string 
   },
 ];
 
-// Simulated detection result for "existing" mode
-const DETECTED_LAYERS: Partial<Record<StackLayer, { detected: string; keep: boolean }>> = {
-  runtime: { detected: "Node.js 20", keep: true },
-  framework: { detected: "Next.js 14", keep: true },
-  styling: { detected: "Tailwind CSS 3", keep: true },
-  api: { detected: "REST (Express)", keep: false },
-  auth: { detected: "None", keep: false },
-  database: { detected: "PostgreSQL (raw)", keep: true },
-};
-
 export default function Step0Mode() {
-  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl, setCompatibility } =
+  const { config, setMode, next, setStubDepth, toggleClaimedLayer, setExistingRepoUrl, setRepositoryScan, setCompatibility } =
     useWizard();
   const [showCompat, setShowCompat] = useState(false);
   const { mode: biMode } = useBilingual();
   const [scanning, setScanning] = useState(false);
-  const [scanned, setScanned] = useState(false);
   const [scanLog, setScanLog] = useState<string[]>([]);
+  const [scanError, setScanError] = useState<string | null>(null);
+  const scanRepository = trpc.repository.scan.useMutation();
 
   const handleModeSelect = (m: WizardMode) => {
     setMode(m);
-    setScanned(false);
     setScanLog([]);
+    setScanError(null);
+    setRepositoryScan(undefined);
   };
 
-  const handleScan = async () => {
-    if (!config.existingRepoUrl) return;
+  const handleScan = () => {
+    if (!config.existingRepoUrl || scanRepository.isPending) return;
     setScanning(true);
-    setScanLog([]);
-    const lines = [
-      "→ Cloning repo metadata…",
-      "→ Detecting package.json…",
-      "✓ Runtime: Node.js 20 detected",
-      "✓ Framework: Next.js 14 detected",
-      "✓ Styling: Tailwind CSS 3 detected",
-      "✓ Database: PostgreSQL (raw pg) detected",
-      "⚠ Auth: none detected — gap identified",
-      "⚠ API layer: REST/Express — tRPC gap identified",
-      "✓ Scan complete — 4 layers detected, 2 gaps found",
-    ];
-    for (const line of lines) {
-      await new Promise((r) => setTimeout(r, 320));
-      setScanLog((prev) => [...prev, line]);
-    }
-    setScanning(false);
-    setScanned(true);
+    setScanError(null);
+    setScanLog(["→ Validating repository URL…", "→ Reading repository tree and configuration files (read-only)…"]);
+    scanRepository.mutate({ repoUrl: config.existingRepoUrl, githubToken: sessionStorage.getItem("sandwich_github_pat") ?? undefined }, {
+      onSuccess: (result) => {
+        setRepositoryScan(result);
+        setScanning(false);
+        setScanLog([
+          `✓ ${result.fullName} — default branch ${result.defaultBranch}`,
+          `✓ Inspected ${result.filesScanned} files${result.truncated ? " (tree truncated at safety limit)" : ""}`,
+          ...result.layers.map((layer) => `${layer.status === "keep" ? "✓" : "⚠"} ${layer.layer}: ${layer.detected}${layer.status === "gap" ? " — gap identified" : ""}`),
+          `✓ Scan complete — ${result.layers.filter((layer) => layer.status === "keep").length} detected, ${result.missingCapabilities.length} gaps found`,
+        ]);
+      },
+      onError: (error) => { setScanning(false); setScanError(error.message); setScanLog((prev) => [...prev, `✕ Scan failed: ${error.message}`]); },
+    });
   };
 
   return (
@@ -287,7 +277,7 @@ export default function Step0Mode() {
           </div>
 
           {/* Scan console */}
-          {(scanning || scanned) && (
+          {(scanning || config.repositoryScan || scanError) && (
             <div className="terminal animate-fade-in">
               {scanLog.map((line, i) => (
                 <div
@@ -312,30 +302,30 @@ export default function Step0Mode() {
           )}
 
           {/* Reconcile panel */}
-          {scanned && (
+          {config.repositoryScan && (
             <div className="animate-fade-in space-y-2">
               <h3 className="font-bold text-sm flex items-center gap-2">
                 <FrameIcon size={14} />
                 <BL human="Detected layers" ai="detected_layers_reconcile" />
               </h3>
-              {(Object.keys(DETECTED_LAYERS) as StackLayer[]).map((layer) => {
-                const det = DETECTED_LAYERS[layer]!;
+              {config.repositoryScan.layers.map((det) => {
+                const layer = det.layer as StackLayer;
                 return (
                   <div
                     key={layer}
-                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${det.keep ? "border border-[rgba(0,180,115,0.3)] bg-[rgba(0,180,115,0.05)]" : "border border-[rgba(255,107,91,0.35)] bg-[rgba(255,107,91,0.05)]"}`}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm ${det.status === "keep" ? "border border-[rgba(0,180,115,0.3)] bg-[rgba(0,180,115,0.05)]" : "border border-[rgba(255,107,91,0.35)] bg-[rgba(255,107,91,0.05)]"}`}
                   >
                     <span
                       className="w-5 h-5 rounded-full flex items-center justify-center text-xs font-bold flex-none"
                       style={{
-                        background: det.keep ? "var(--success)" : "var(--coral)",
+                        background: det.status === "keep" ? "var(--success)" : "var(--coral)",
                         color: "#fff",
                       }}
                     >
-                      {det.keep ? "✓" : "!"}
+                      {det.status === "keep" ? "✓" : "!"}
                     </span>
                     <span className="font-semibold min-w-24 text-xs">
-                      {biMode === "ai" ? STACK[layer].labelAI : STACK[layer].label}
+                      {STACK[layer] ? (biMode === "ai" ? STACK[layer].labelAI : STACK[layer].label) : det.layer}
                     </span>
                     <span className="flex-1 text-xs" style={{ color: "var(--ink-dim)" }}>
                       {det.detected}
@@ -343,7 +333,7 @@ export default function Step0Mode() {
                     <span
                       className="text-[10px] font-bold rounded-full px-2 py-0.5"
                       style={
-                        det.keep
+                        det.status === "keep"
                           ? {
                               background: "#fff",
                               border: "1px solid rgba(0,180,115,0.4)",
@@ -355,7 +345,7 @@ export default function Step0Mode() {
                             }
                       }
                     >
-                      {det.keep
+                      {det.status === "keep"
                         ? biMode === "ai"
                           ? "keep"
                           : "Keep"

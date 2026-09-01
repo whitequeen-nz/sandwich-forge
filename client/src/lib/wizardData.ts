@@ -1026,6 +1026,31 @@ export const BUILD_STAGES = [
 export type WizardMode = "fresh" | "frame" | "existing";
 export type StubDepth = 0 | 1 | 2; // bare | commented | example-filled
 
+export interface RepositoryScanLayer {
+  layer: string;
+  detected: string;
+  confidence: number;
+  evidencePaths: string[];
+  status: "keep" | "gap";
+}
+
+export interface RepositoryScanResult {
+  repoUrl: string;
+  fullName: string;
+  defaultBranch: string;
+  private: boolean;
+  scannedAt: string;
+  filesScanned: number;
+  truncated: boolean;
+  packageManagers: string[];
+  languages: string[];
+  scripts: string[];
+  layers: RepositoryScanLayer[];
+  missingCapabilities: string[];
+  topLevelPaths: string[];
+  evidence: Record<string, string>;
+}
+
 export interface WizardConfig {
   mode: WizardMode;
   projectName: string;
@@ -1039,6 +1064,8 @@ export interface WizardConfig {
   stubDepth: StubDepth;
   claimedLayers: Set<StackLayer>;
   existingRepoUrl: string;
+  /** Deterministic evidence collected from the existing repository scanner. */
+  repositoryScan?: RepositoryScanResult;
   /** Per-agent peer review toggles — key = agent id, value = enabled */
   peerReview: Record<string, boolean>;
   /** Compatibility constraints for version-flex autonomy */
@@ -1098,6 +1125,7 @@ export function defaultWizardConfig(): WizardConfig {
     stubDepth: 1,
     claimedLayers: new Set(),
     existingRepoUrl: "",
+    repositoryScan: undefined,
     peerReview: Object.fromEntries(AGENTS.map((a) => [a.id, true])),
     compatibility: {
       nodeVersion: "",
