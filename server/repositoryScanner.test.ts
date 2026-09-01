@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseGitHubRepoUrl, scanGitHubRepository } from "./repositoryScanner";
+import { llmGateway } from "./adapters/llm";
 
 const response = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 afterEach(() => vi.unstubAllGlobals());
@@ -20,7 +21,9 @@ describe("repository scanner", () => {
       .mockResolvedValueOnce(response({ encoding: "base64", content: Buffer.from(JSON.stringify({ dependencies: { next: "^14", tailwindcss: "^3", "@trpc/server": "^11", "@prisma/client": "^5", "next-auth": "^4" }, scripts: { dev: "next dev", test: "vitest" } })).toString("base64"), size: 300 }))
       .mockImplementation(() => Promise.resolve(response({ encoding: "base64", content: "", size: 0 })));
     vi.stubGlobal("fetch", fetchMock);
-    const result = await scanGitHubRepository({ repoUrl: "https://github.com/acme/widget" });
+    const llmSpy = vi.spyOn(llmGateway, "complete");
+    const result = await scanGitHubRepository({ repoUrl: "https://github.com/acme/widget", deepAnalysis: false });
+    expect(llmSpy).not.toHaveBeenCalled();
     expect(result.fullName).toBe("acme/widget");
     expect(result.packageManagers).toContain("pnpm");
     expect(result.scripts).toEqual(["dev", "test"]);
@@ -31,6 +34,6 @@ describe("repository scanner", () => {
 
   it("reports inaccessible repositories clearly", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response({}, 404)));
-    await expect(scanGitHubRepository({ repoUrl: "https://github.com/acme/missing" })).rejects.toThrow("not found or not accessible");
+    await expect(scanGitHubRepository({ repoUrl: "https://github.com/acme/missing", deepAnalysis: false })).rejects.toThrow("not found or not accessible");
   });
 });

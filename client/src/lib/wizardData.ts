@@ -1049,6 +1049,18 @@ export interface RepositoryScanResult {
   missingCapabilities: string[];
   topLevelPaths: string[];
   evidence: Record<string, string>;
+  productDNA?: {
+    productPurpose: string;
+    primaryUsers: string[];
+    personality: { voice: string; visualLanguage: string; interactionFeel: string; copyExamples: string[] };
+    coreFunctions: Array<{ name: string; description: string; evidencePaths: string[]; confidence: number }>;
+    userJourneys: Array<{ name: string; steps: string[]; states: string[]; evidencePaths: string[]; confidence: number }>;
+    domainRules: Array<{ rule: string; evidencePaths: string[]; confidence: number }>;
+    aiBehavior: { usesAI: boolean; providers: string[]; models: string[]; systemInstructionEvidence: string[]; streaming: boolean; tools: string[]; grounding: string[]; memory: string[]; safetyControls: string[]; outputContracts: string[]; evidencePaths: string[]; confidence: number };
+    architecture: { summary: string; entryPoints: Array<{ path: string; role: string }>; boundaries: Array<{ from: string; to: string; contract: string }>; dataFlow: string[]; runtimeDependencies: string[]; deploymentShape: string; confidence: number };
+    preservationContract: { mustKeep: string[]; safeToChange: string[]; ambiguous: string[]; questionsForHuman: string[] };
+    confidence: number;
+  };
 }
 
 export interface WizardConfig {

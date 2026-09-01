@@ -90,7 +90,7 @@ export default function Step0Mode() {
     setScanning(true);
     setScanError(null);
     setScanLog(["→ Validating repository URL…", "→ Reading repository tree and configuration files (read-only)…"]);
-    scanRepository.mutate({ repoUrl: config.existingRepoUrl, githubToken: sessionStorage.getItem("sandwich_github_pat") ?? undefined }, {
+    scanRepository.mutate({ repoUrl: config.existingRepoUrl, githubToken: sessionStorage.getItem("sandwich_github_pat") ?? undefined, deepAnalysis: true }, {
       onSuccess: (result) => {
         setRepositoryScan(result);
         setScanning(false);
@@ -98,7 +98,8 @@ export default function Step0Mode() {
           `✓ ${result.fullName} — default branch ${result.defaultBranch}`,
           `✓ Inspected ${result.filesScanned} files${result.truncated ? " (tree truncated at safety limit)" : ""}`,
           ...result.layers.map((layer) => `${layer.status === "keep" ? "✓" : "⚠"} ${layer.layer}: ${layer.detected}${layer.status === "gap" ? " — gap identified" : ""}`),
-          `✓ Scan complete — ${result.layers.filter((layer) => layer.status === "keep").length} detected, ${result.missingCapabilities.length} gaps found`,
+          `✓ Structural scan complete — ${result.layers.filter((layer) => layer.status === "keep").length} detected, ${result.missingCapabilities.length} gaps found`,
+          result.productDNA ? `✓ Deep product analysis complete — personality, journeys, AI behavior, and architecture reconstructed (${Math.round(result.productDNA.confidence * 100)}% confidence)` : "⚠ Deep product analysis unavailable — structural evidence only",
         ]);
       },
       onError: (error) => { setScanning(false); setScanError(error.message); setScanLog((prev) => [...prev, `✕ Scan failed: ${error.message}`]); },
@@ -356,6 +357,20 @@ export default function Step0Mode() {
                   </div>
                 );
               })}
+              {config.repositoryScan.productDNA && (
+                <div className="mt-4 rounded-xl p-4" style={{ background: "var(--panel-2)", border: "1px solid var(--line)" }}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-xs font-bold uppercase tracking-wider">Product DNA</span>
+                    <span className="text-[10px] font-bold" style={{ color: "var(--teal-dark)" }}>{Math.round(config.repositoryScan.productDNA.confidence * 100)}% confidence</span>
+                  </div>
+                  <p className="text-sm leading-relaxed mb-3">{config.repositoryScan.productDNA.productPurpose}</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div><span className="font-bold">Personality</span><p style={{ color: "var(--ink-dim)" }}>{config.repositoryScan.productDNA.personality.voice}</p></div>
+                    <div><span className="font-bold">Core functions</span><p style={{ color: "var(--ink-dim)" }}>{config.repositoryScan.productDNA.coreFunctions.slice(0, 4).map((f) => f.name).join(" · ") || "Needs human confirmation"}</p></div>
+                  </div>
+                  {config.repositoryScan.productDNA.aiBehavior.usesAI && <p className="mt-3 text-xs" style={{ color: "var(--violet)" }}>AI behavior detected: {config.repositoryScan.productDNA.aiBehavior.providers.join(", ") || "provider inferred"} · {config.repositoryScan.productDNA.aiBehavior.tools.length} tool patterns · {config.repositoryScan.productDNA.aiBehavior.streaming ? "streaming" : "non-streaming"}</p>}
+                </div>
+              )}
             </div>
           )}
         </div>

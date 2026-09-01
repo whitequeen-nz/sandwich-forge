@@ -40,7 +40,7 @@ const CompatibilitySchema = z.object({
 });
 
 const RepositoryScanLayerSchema = z.object({ layer: z.string(), detected: z.string(), confidence: z.number().min(0).max(1), evidencePaths: z.array(z.string()), status: z.enum(["keep", "gap"]) });
-const RepositoryScanSchema = z.object({ repoUrl: z.string().url(), fullName: z.string(), defaultBranch: z.string(), private: z.boolean(), scannedAt: z.string(), filesScanned: z.number().int().nonnegative(), truncated: z.boolean(), packageManagers: z.array(z.string()), languages: z.array(z.string()), scripts: z.array(z.string()), layers: z.array(RepositoryScanLayerSchema), missingCapabilities: z.array(z.string()), topLevelPaths: z.array(z.string()), evidence: z.record(z.string(), z.string()) });
+const RepositoryScanSchema = z.object({ repoUrl: z.string().url(), fullName: z.string(), defaultBranch: z.string(), private: z.boolean(), scannedAt: z.string(), filesScanned: z.number().int().nonnegative(), truncated: z.boolean(), packageManagers: z.array(z.string()), languages: z.array(z.string()), scripts: z.array(z.string()), layers: z.array(RepositoryScanLayerSchema), missingCapabilities: z.array(z.string()), topLevelPaths: z.array(z.string()), evidence: z.record(z.string(), z.string()), productDNA: z.record(z.string(), z.unknown()).optional(), semanticAnalysisProvider: z.string().optional(), semanticAnalysisModel: z.string().optional() });
 
 const WizardConfigSchema = z.object({
   mode: z.enum(["fresh", "frame", "existing"]),
@@ -61,6 +61,11 @@ const WizardConfigSchema = z.object({
 });
 
 type WizardConfig = z.infer<typeof WizardConfigSchema>;
+
+function fidelityContext(config: WizardConfig): string {
+  if (!config.repositoryScan?.productDNA) return "No semantic product DNA was collected; rely only on directly observed project evidence and ask for clarification instead of inventing behavior.";
+  return `BROWNFIELD FIDELITY CONTRACT (source evidence, not a generic product brief):\n${JSON.stringify(config.repositoryScan.productDNA, null, 2)}\nPreserve mustKeep behavior and personality. Treat safeToChange as the only default refactor surface. Surface ambiguous items and questionsForHuman as HITL questions. Every change proposal must cite the relevant source evidence path when available.`;
+}
 
 // ── Compatibility context string ──────────────────────────────────────────────
 function compatContext(c: WizardConfig["compatibility"]): string {
@@ -103,7 +108,7 @@ Project config:
 - Mode: ${config.mode}
 - Project name: ${config.projectName}
 - Stack: ${JSON.stringify(config.stack, null, 2)}
-- Features: ${config.features.join(", ")}
+- Features: ${config.features.join(", ")}\n${fidelityContext(config)}
 - MCP servers: ${config.mcpServers.join(", ")}
 - Locales: ${config.defaultLocales.join(", ")}
 - Agents active: ${Object.entries(config.agents).filter(([,v])=>v).map(([k])=>k).join(", ")}
@@ -466,7 +471,7 @@ You build within the conventions set by the Architect and the security constrain
 Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary, dependencyGraph: architectOutput.dependencyGraph }, null, 2)}
 SDLC Implementation Notes from Architect: ${sdlcNotes.implementation || "none"}
 Stack: ${JSON.stringify(config.stack, null, 2)}
-Features: ${config.features.join(", ")}
+Features: ${config.features.join(", ")}\n${fidelityContext(config)}
 Mode: ${config.mode}${compatContext(config.compatibility)}
 
 VERSION MATRIX (use these exact versions for all dependencies):
@@ -561,7 +566,7 @@ You build within the conventions set by the Architect.${revisionContext ? `\n\nR
 Architecture context: ${JSON.stringify({ fileTree: architectOutput.fileTree, conventions: architectOutput.conventions, summary: architectOutput.summary }, null, 2)}
 SDLC Frontend Notes from Architect: ${sdlcNotes.implementation || "none"}
 Stack: ${JSON.stringify(config.stack, null, 2)}
-Features: ${config.features.join(", ")}
+Features: ${config.features.join(", ")}\n${fidelityContext(config)}
 Locales: ${config.defaultLocales.join(", ")}
 Framework: ${config.stack["framework"] || "nextjs"}${compatContext(config.compatibility)}
 
@@ -686,7 +691,7 @@ Frontend output summary: ${JSON.stringify(frontendOutput?.summary || "N/A")}
 Frontend confidence: ${frontendConfidence} (${frontendConfidence < 0.7 ? "LOW — scrutinise carefully" : "acceptable"})
 Backend API contracts: ${JSON.stringify(backendOutput?.apiContracts || [])}
 Frontend WCAG audit: ${JSON.stringify(frontendOutput?.wcagAudit || [])}
-Features: ${config.features.join(", ")}
+Features: ${config.features.join(", ")}\n${fidelityContext(config)}
 Stack: ${JSON.stringify(config.stack, null, 2)}
 
 TEST PYRAMID STRATEGY:
@@ -775,7 +780,7 @@ Pre-flight OWASP assessment: ${JSON.stringify(preflightOutput?.owaspAssessment |
 Pre-flight CSP recommendation: ${JSON.stringify(preflightOutput?.cspRecommendation || "")}
 QA findings: ${JSON.stringify(qaOutput?.findings || [])}
 QA confidence: ${qaConfidence} (${qaConfidence < 0.7 ? "LOW — treat this build with extra scrutiny" : "acceptable"})
-Features: ${config.features.join(", ")}
+Features: ${config.features.join(", ")}\n${fidelityContext(config)}
 Scan policy: ${config.scanPolicy}
 
 FINAL OWASP CROSS-CHECK:
@@ -856,7 +861,7 @@ Backend env vars: ${JSON.stringify(backendOutput?.envVars || [])}
 Frontend build requirements: ${JSON.stringify(frontendOutput?.webVitalsBudget || {})}
 CSP recommendation from Security: ${cspRecommendation}
 Stack: ${JSON.stringify(config.stack, null, 2)}
-Features: ${config.features.join(", ")}
+Features: ${config.features.join(", ")}\n${fidelityContext(config)}
 Deploy target: ${config.stack["deploy"] || "vercel"}
 Mode: ${config.mode}${compatContext(config.compatibility)}
 
