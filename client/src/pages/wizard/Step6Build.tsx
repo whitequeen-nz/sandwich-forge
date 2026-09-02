@@ -106,6 +106,27 @@ export default function Step6Build() {
   const nextRef = useRef(next);
   useEffect(() => { nextRef.current = next; }, [next]);
 
+  // Refresh / reopen: if this build already finished, leave the live log for Done
+  useEffect(() => {
+    if (!activeBuildId) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const res = await fetch(`/api/trpc/forge.get?input=${encodeURIComponent(JSON.stringify({ buildId: activeBuildId }))}`);
+        if (!res.ok || cancelled) return;
+        const json = await res.json() as { result?: { data?: { build?: { status?: BuildStatus } } } };
+        if (json?.result?.data?.build?.status === "done") {
+          setBuildStatus("done");
+          setTimeout(() => { if (!cancelled) nextRef.current(); }, 400);
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+    void check();
+    return () => { cancelled = true; };
+  }, [activeBuildId]);
+
   // ── SSE streaming — replaces polling ─────────────────────────────────────
   useEffect(() => {
     if (!activeBuildId) return;

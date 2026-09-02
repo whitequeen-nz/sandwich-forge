@@ -177,7 +177,7 @@ export function WizardProvider({ children }: { children: React.ReactNode }) {
       setShowingGallery(false);
       return;
     }
-    const ns = Math.min(step + 1, 7) as WizardStep;
+    const ns = Math.min(step + 1, 8) as WizardStep;
     setStep(ns);
     if (ns > maxReached) setMaxReached(ns);
   }, [step, maxReached, showingGallery]);
