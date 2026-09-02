@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
 import {
   defaultWizardConfig,
   type WizardConfig,
@@ -58,6 +58,7 @@ interface WizardContextValue {
 const WizardContext = createContext<WizardContextValue>({} as WizardContextValue);
 
 const ACTIVE_BUILD_KEY = "sandwich-active-build-id";
+const WIZARD_UI_KEY = "sandwich-wizard-ui";
 
 function readStoredBuildId(): number | null {
   try {
@@ -69,11 +70,52 @@ function readStoredBuildId(): number | null {
   }
 }
 
+function clampStep(n: unknown): WizardStep {
+  const v = typeof n === "number" ? n : Number(n);
+  if (!Number.isInteger(v) || v < 0 || v > 8) return 0;
+  return v as WizardStep;
+}
+
+function readStoredUi(): { step: WizardStep; maxReached: WizardStep; showingGallery: boolean } {
+  try {
+    const raw = localStorage.getItem(WIZARD_UI_KEY);
+    if (!raw) return { step: 0, maxReached: 0, showingGallery: true };
+    const parsed = JSON.parse(raw) as { step?: unknown; maxReached?: unknown; showingGallery?: unknown };
+    const step = clampStep(parsed.step);
+    const maxReached = clampStep(parsed.maxReached);
+    return {
+      step,
+      maxReached: maxReached < step ? step : maxReached,
+      showingGallery: parsed.showingGallery !== false,
+    };
+  } catch {
+    return { step: 0, maxReached: 0, showingGallery: true };
+  }
+}
+
 export function WizardProvider({ children }: { children: React.ReactNode }) {
-  const [step, setStep] = useState<WizardStep>(0);
-  const [maxReached, setMaxReached] = useState<WizardStep>(0);
   const [activeBuildId, setActiveBuildIdRaw] = useState<number | null>(readStoredBuildId);
-  const [showingGallery, setShowingGallery] = useState(true);
+  const initialUi = readStoredUi();
+  const [step, setStep] = useState<WizardStep>(initialUi.step);
+  const [maxReached, setMaxReached] = useState<WizardStep>(initialUi.maxReached);
+  const [showingGallery, setShowingGallery] = useState(() => {
+    try {
+      if (!localStorage.getItem(WIZARD_UI_KEY)) {
+        const saved = localStorage.getItem("sandwich-wizard-config");
+        if (saved && JSON.parse(saved)?.repositoryScan) return false;
+      }
+    } catch {
+      /* ignore */
+    }
+    return initialUi.showingGallery;
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(WIZARD_UI_KEY, JSON.stringify({ step, maxReached, showingGallery }));
+    } catch {
+      /* ignore quota */
+    }
+  }, [step, maxReached, showingGallery]);
 
   const setActiveBuildId = useCallback((id: number | null) => {
     setActiveBuildIdRaw(id);

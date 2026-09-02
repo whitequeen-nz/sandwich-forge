@@ -1,10 +1,22 @@
 import { useWizard } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import { trpc } from "@/lib/trpc";
-import type { WizardMode, StubDepth, StackLayer } from "@/lib/wizardData";
+import type { WizardMode, StubDepth, StackLayer, RepositoryScanResult } from "@/lib/wizardData";
 import { STACK } from "@/lib/wizardData";
 import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon, ChevronDownIcon, ChevronUpIcon, CpuIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+function scanLogFromResult(result: RepositoryScanResult): string[] {
+  return [
+    `✓ ${result.fullName} — default branch ${result.defaultBranch}`,
+    `✓ Inspected ${result.filesScanned} files${result.truncated ? " (tree truncated at safety limit)" : ""}`,
+    ...result.layers.map((layer) => `${layer.status === "keep" ? "✓" : "⚠"} ${layer.layer}: ${layer.detected}${layer.status === "gap" ? " — gap identified" : ""}`),
+    `✓ Structural scan complete — ${result.layers.filter((layer) => layer.status === "keep").length} detected, ${result.missingCapabilities.length} gaps found`,
+    result.productDNA
+      ? `✓ Deep product analysis complete — personality, journeys, AI behavior, and architecture reconstructed (${Math.round(result.productDNA.confidence * 100)}% confidence)`
+      : "⚠ Deep product analysis unavailable — structural evidence only",
+  ];
+}
 
 const MODES: {
   id: WizardMode;
@@ -79,11 +91,17 @@ export default function Step0Mode() {
   const scanRepository = trpc.repository.scan.useMutation();
 
   const handleModeSelect = (m: WizardMode) => {
+    if (m === config.mode) return;
     setMode(m);
     setScanLog([]);
     setScanError(null);
     setRepositoryScan(undefined);
   };
+
+  useEffect(() => {
+    if (!config.repositoryScan || scanning || scanLog.length > 0) return;
+    setScanLog(scanLogFromResult(config.repositoryScan));
+  }, [config.repositoryScan, scanning, scanLog.length]);
 
   const handleScan = () => {
     if (!config.existingRepoUrl || scanRepository.isPending) return;
@@ -94,13 +112,7 @@ export default function Step0Mode() {
       onSuccess: (result) => {
         setRepositoryScan(result);
         setScanning(false);
-        setScanLog([
-          `✓ ${result.fullName} — default branch ${result.defaultBranch}`,
-          `✓ Inspected ${result.filesScanned} files${result.truncated ? " (tree truncated at safety limit)" : ""}`,
-          ...result.layers.map((layer) => `${layer.status === "keep" ? "✓" : "⚠"} ${layer.layer}: ${layer.detected}${layer.status === "gap" ? " — gap identified" : ""}`),
-          `✓ Structural scan complete — ${result.layers.filter((layer) => layer.status === "keep").length} detected, ${result.missingCapabilities.length} gaps found`,
-          result.productDNA ? `✓ Deep product analysis complete — personality, journeys, AI behavior, and architecture reconstructed (${Math.round(result.productDNA.confidence * 100)}% confidence)` : "⚠ Deep product analysis unavailable — structural evidence only",
-        ]);
+        setScanLog(scanLogFromResult(result));
       },
       onError: (error) => { setScanning(false); setScanError(error.message); setScanLog((prev) => [...prev, `✕ Scan failed: ${error.message}`]); },
     });
