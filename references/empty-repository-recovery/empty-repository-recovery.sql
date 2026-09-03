@@ -1,0 +1,1 @@
+ALTER TABLE builds MODIFY COLUMN status ENUM('queued','planning','scaffolding','securing','backend','frontend','devops','verifying','human-gate','finalizing','done','failed') NOT NULL DEFAULT 'queued';

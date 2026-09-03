@@ -93,7 +93,7 @@ vi.mock("./db", () => ({
 }));
 
 // Import after mocks are set up
-import { appRouter } from "./routers";
+import { appRouter, hasNonEmptyArtifacts } from "./routers";
 import type { TrpcContext } from "./_core/context";
 
 function createAuthContext(): TrpcContext {
@@ -141,6 +141,18 @@ const VALID_WIZARD_CONFIG = {
   defaultLocales: ["en"],
   existingRepoUrl: "",
 };
+
+describe("artifact invariants", () => {
+  it("rejects an empty or recovery-only artifact map", () => {
+    expect(hasNonEmptyArtifacts({})).toBe(false);
+    expect(hasNonEmptyArtifacts({ _recovery_report: "{}" })).toBe(false);
+    expect(hasNonEmptyArtifacts({ "CLAUDE.md": "   " })).toBe(false);
+  });
+
+  it("accepts at least one non-empty generated artifact", () => {
+    expect(hasNonEmptyArtifacts({ _recovery_report: "{}", "src/index.ts": "export {};" })).toBe(true);
+  });
+});
 
 describe("forge.start", () => {
   it("creates a build and returns a buildId", async () => {

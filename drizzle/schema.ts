@@ -37,6 +37,7 @@ export const builds = mysqlTable("builds", {
     "securing",
     "backend",
     "frontend",
+    "devops",
     "verifying",
     "human-gate",
     "finalizing",

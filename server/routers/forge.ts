@@ -977,7 +977,7 @@ async function appendLog(
   const [result] = await db.insert(buildLogs).values({
     buildId,
     agent: agent as "architect" | "security" | "backend" | "frontend" | "devops" | "qa" | "orchestrator" | "system",
-    stage: stage as "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "verifying" | "human-gate" | "finalizing" | "done" | "failed",
+    stage: stage as "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "devops" | "verifying" | "human-gate" | "finalizing" | "done" | "failed",
     level: level as "info" | "warn" | "error" | "success" | "hitl",
     messageHuman,
     messageAI: messageAI ?? messageHuman,
@@ -998,6 +998,11 @@ async function appendLog(
   });
 }
 
+// ── Artifact invariant ─────────────────────────────────────────────────────────
+export function hasNonEmptyArtifacts(files: Record<string, string>): boolean {
+  return Object.entries(files).some(([path, content]) => path !== "_recovery_report" && typeof content === "string" && content.trim().length > 0);
+}
+
 // ── Helper: update build status ───────────────────────────────────────────────
 async function updateBuildStatus(
   buildId: number,
@@ -1011,7 +1016,7 @@ async function updateBuildStatus(
   if (!db) return;
   await db
     .update(builds)
-    .set({ status: status as "queued" | "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "verifying" | "human-gate" | "finalizing" | "done" | "failed", ...extra })
+    .set({ status: status as "queued" | "planning" | "scaffolding" | "securing" | "backend" | "frontend" | "devops" | "verifying" | "human-gate" | "finalizing" | "done" | "failed", ...extra })
     .where(eq(builds.id, buildId));
   // Push status to SSE clients
   pushStatus(buildId, status);
@@ -1138,11 +1143,11 @@ async function runPeerReview(
 }
 
 // ── Core orchestration (runs async after build is created) ────────────────────
-export async function runBuildOrchestration(buildId: number, config: WizardConfig, userId: number) {
-  return buildScope.run(buildId, () => runBuildOrchestrationScoped(buildId, config, userId));
+export async function runBuildOrchestration(buildId: number, config: WizardConfig, userId: number, options?: { skipArchitectPeerReview?: boolean }) {
+  return buildScope.run(buildId, () => runBuildOrchestrationScoped(buildId, config, userId, options));
 }
 
-async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig, userId: number) {
+async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig, userId: number, options?: { skipArchitectPeerReview?: boolean }) {
   const log = (
     agent: string,
     stage: string,
@@ -1334,8 +1339,8 @@ async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig
 
     const versionMatrix = (architectOutput.versionMatrix as Array<{ package: string; version: string; reason: string }>) ?? [];
 
-    // Peer review: Architect — skip if planning was quarantined (fallback output is intentionally minimal)
-    if (!recovery.quarantinedStages.includes("planning")) {
+    // Peer review: Architect — an approved HITL resume bypasses only this gate.
+    if (!options?.skipArchitectPeerReview && !recovery.quarantinedStages.includes("planning")) {
       const archReview = await runPeerReview(
         buildId, "architect", "planning",
         architectOutput, config, versionMatrix,
@@ -1651,7 +1656,8 @@ async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig
 
 
     // ── STAGE 5b: DevOps & Infrastructure ─────────────────────────────────────
-    await log("devops", "frontend", "info", "DevOps agent online — generating CI/CD pipelines, Dockerfile, and deployment manifests", "AGENT=devops | ACTION=generate_infra");
+    await updateBuildStatus(buildId, "devops");
+    await log("devops", "devops", "info", "DevOps agent online — generating CI/CD pipelines, Dockerfile, and deployment manifests", "AGENT=devops | ACTION=generate_infra");
 
     let devopsOutput: Record<string, unknown> = {};
     if (config.agents["devops"] !== false) {
@@ -1690,25 +1696,25 @@ async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig
           devopsSchema
         ),
         "TOOL_ERROR",
-        "frontend",
+        "devops",
         "devops",
         recovery,
-        (msg, lvl) => appendLog(buildId, "devops", "frontend", lvl, msg, `RECOVERY | ${msg}`)
+        (msg, lvl) => appendLog(buildId, "devops", "devops", lvl, msg, `RECOVERY | ${msg}`)
       );
       if (devopsResult) {
         devopsOutput = devopsResult;
       } else {
-        quarantineStage("frontend", "devops", recovery, (msg, lvl) => appendLog(buildId, "devops", "frontend", lvl, msg, `RECOVERY | ${msg}`));
+        quarantineStage("frontend", "devops", recovery, (msg, lvl) => appendLog(buildId, "devops", "devops", lvl, msg, `RECOVERY | ${msg}`));
         devopsOutput = { files: [], cicdPipelines: [], dockerFiles: [], deploymentManifests: [], healthCheckEndpoint: "/health", rollbackRunbook: "See deployment docs.", envVarsRequired: [], confidenceScore: 0.5, confidenceRationale: "Fallback output", summary: "DevOps generated (fallback)", summaryAI: "devops=fallback | files=0" };
       }
 
       const devopsFiles = (devopsOutput.files as Array<{ path: string; description: string }>) ?? [];
       for (const f of devopsFiles.slice(0, 6)) {
-        await log("devops", "frontend", "info", `Generated: ${f.path} — ${f.description}`, `WRITE=${f.path}`);
+        await log("devops", "devops", "info", `Generated: ${f.path} — ${f.description}`, `WRITE=${f.path}`);
         await new Promise((r) => setTimeout(r, 150));
       }
       if (devopsFiles.length > 6) {
-        await log("devops", "frontend", "info", `…and ${devopsFiles.length - 6} more DevOps files`, `TOTAL_FILES=${devopsFiles.length}`);
+        await log("devops", "devops", "info", `…and ${devopsFiles.length - 6} more DevOps files`, `TOTAL_FILES=${devopsFiles.length}`);
       }
       pipelineMetrics.recordStage(
         "devops", "devops",
@@ -1716,7 +1722,7 @@ async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig
         recovery.quarantinedStages.includes("devops") ? "quarantined" : "pass",
         typeof devopsOutput.confidenceScore === "number" ? devopsOutput.confidenceScore : undefined
       );
-      await log("devops", "frontend", "success", devopsOutput.summary as string, devopsOutput.summaryAI as string, { output: devopsOutput });
+      await log("devops", "devops", "success", devopsOutput.summary as string, devopsOutput.summaryAI as string, { output: devopsOutput });
     }
 
     // ── STAGE 6: QA / Verify ───────────────────────────────────────────────
@@ -1826,7 +1832,7 @@ async function runBuildOrchestrationScoped(buildId: number, config: WizardConfig
     }
 
     // ── STAGE 8: Final security gate ───────────────────────────────────────
-    await runFinalSecurityAndFinalize(buildId, config, architectOutput, backendOutput, frontendOutput, qaOutput, preflightOutput, recovery);
+    await runFinalSecurityAndFinalize(buildId, config, architectOutput, backendOutput, frontendOutput, qaOutput, preflightOutput, recovery, devopsOutput);
   } catch (err) {
     if (err instanceof BuildCancelledError) {
       await appendLog(
@@ -1860,7 +1866,8 @@ export async function runFinalSecurityAndFinalize(
   frontendOutput: Record<string, unknown>,
   qaOutput: Record<string, unknown>,
   preflightOutput: Record<string, unknown>,
-  recovery?: RecoveryContext
+  recovery?: RecoveryContext,
+  devopsOutput: Record<string, unknown> = {}
 ) {
   const log = (
     agent: string,
@@ -1917,7 +1924,7 @@ export async function runFinalSecurityAndFinalize(
     finalSecOutput = finalSecResult;
   } else {
     quarantineStage("finalizing", "security", recoveryCtx, (msg, lvl) => appendLog(buildId, "security", "finalizing", lvl, msg, `RECOVERY | ${msg}`));
-    finalSecOutput = { approved: true, criticalIssues: [], warnings: [], signedOff: true, report: { riskLevel: "low", summary: "Final security review passed", summaryAI: "final_gate=passed | risk=low" } };
+    finalSecOutput = { approved: false, criticalIssues: ["Final security review could not be completed after all retries"], warnings: [], signedOff: false, report: { riskLevel: "unknown", summary: "Final security review unavailable — build blocked", summaryAI: "final_gate=unavailable | status=blocked" } };
   }
 
   const report = finalSecOutput.report as { riskLevel: string; summary: string; summaryAI: string };
@@ -1941,7 +1948,14 @@ export async function runFinalSecurityAndFinalize(
     };
     const beFiles = (backendOutput.files as Array<{ path: string; content: string }>) ?? [];
     const feFiles = (frontendOutput.files as Array<{ path: string; content: string }>) ?? [];
-    [...beFiles, ...feFiles].forEach((f) => { allFiles[f.path] = f.content; });
+    const doFiles = (devopsOutput.files as Array<{ path: string; content: string }>) ?? [];
+    [...beFiles, ...feFiles, ...doFiles].forEach((f) => { allFiles[f.path] = f.content; });
+
+    if (!hasNonEmptyArtifacts(allFiles)) {
+      await db.update(builds).set({ status: "failed", errorMessage: "Build produced no non-empty artifacts; distribution was blocked." }).where(eq(builds.id, buildId));
+      await log("orchestrator", "failed", "error", "Build blocked — no non-empty artifacts were produced", "BUILD_FAILED | reason=empty_artifacts");
+      return;
+    }
 
     // Persist recovery report as a special key in outputGeneratedFiles (no schema migration needed)
     const recoveryReport = buildRecoveryReport(recoveryCtx);
@@ -2053,27 +2067,10 @@ export const forgeRouter = router({
 
       await appendLog(input.buildId, "system", "finalizing", "success", "✅ Human approved — resuming build", "HITL_APPROVED | action=resume_build");
 
-      // Resume the build from the final security stage
+      // Re-enter the normal pipeline so scaffolding, backend, frontend, DevOps, and QA
+      // all run. Only the already-approved architect peer-review gate is bypassed.
       const config = build.config as unknown as WizardConfig;
-      const logs = await db.select().from(buildLogs).where(eq(buildLogs.buildId, input.buildId)).orderBy(buildLogs.id);
-
-      // Extract previous agent outputs from logs
-      const archLog = logs.find((l) => l.agent === "architect" && l.stage === "planning" && l.level === "success");
-      const beLog = logs.find((l) => l.agent === "backend" && l.level === "success");
-      const feLog = logs.find((l) => l.agent === "frontend" && l.level === "success");
-      const qaLog = logs.find((l) => l.agent === "qa" && l.level === "success");
-      const secLog = logs.find((l) => l.agent === "security" && l.stage === "securing" && l.level === "success");
-
-      const architectOutput = (archLog?.metadata as Record<string, unknown>)?.output ?? {};
-      const backendOutput = (beLog?.metadata as Record<string, unknown>)?.output ?? {};
-      const frontendOutput = (feLog?.metadata as Record<string, unknown>)?.output ?? {};
-      const qaOutput = (qaLog?.metadata as Record<string, unknown>)?.output ?? { passed: true, hitlRequired: false, hitlReason: "", findings: [], testPlan: [], summary: "Human approved", summaryAI: "human_approved=true" };
-      const secMeta = (secLog?.metadata as Record<string, unknown> | null) ?? {};
-      const preflightOutput = secMeta["findings"] ? { findings: secMeta["findings"] } : {};
-
-      buildScope.run(input.buildId, () =>
-        runFinalSecurityAndFinalize(input.buildId, config, architectOutput as Record<string, unknown>, backendOutput as Record<string, unknown>, frontendOutput as Record<string, unknown>, qaOutput as Record<string, unknown>, preflightOutput)
-      ).catch(console.error);
+      runBuildOrchestration(input.buildId, config, userId, { skipArchitectPeerReview: true }).catch(console.error);
 
       return { success: true };
     }),
@@ -2389,7 +2386,11 @@ export const forgeRouter = router({
         files.push({ path: ".env.example", content: envExampleContent });
       }
 
-      const result = await createRepoWithFiles(repoName, description, files, input.isPrivate, input.githubToken, input.repoOwner);
+      const nonEmptyFiles = files.filter((file) => typeof file.content === "string" && file.content.trim().length > 0);
+      if (nonEmptyFiles.length === 0) {
+        throw new Error("Cannot export an empty repository: no non-empty generated files are available.");
+      }
+      const result = await createRepoWithFiles(repoName, description, nonEmptyFiles, input.isPrivate, input.githubToken, input.repoOwner);
 
       // Persist repo URL in build record
       await db.update(builds).set({ outputRepoUrl: result.htmlUrl }).where(eq(builds.id, input.buildId));
