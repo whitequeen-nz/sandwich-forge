@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { LogOut, User, Settings, Menu, X, History, ClipboardList, Hammer, Home } from "lucide-react";
+import { LogOut, User, Settings, Menu, X, History, ClipboardList, Hammer, Home, Github } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { BL } from "@/contexts/BilingualContext";
@@ -100,6 +100,17 @@ export default function AppMenu() {
             >
               <Settings size={15} style={{ color: "var(--ink-dim)" }} />
               <BL human="Settings" ai="nav=settings" />
+            </button>
+          </Link>
+
+          <Link href="/settings/github">
+            <button
+              onClick={() => setOpen(false)}
+              className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left hover:opacity-80"
+              style={{ color: "var(--ink)" }}
+            >
+              <Github size={15} style={{ color: "var(--ink-dim)" }} />
+              <BL human="GitHub accounts" ai="nav=github_pats" />
             </button>
           </Link>
 

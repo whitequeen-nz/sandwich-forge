@@ -1,6 +1,7 @@
 import { useWizard } from "@/contexts/WizardContext";
 import { useBilingual, BL } from "@/contexts/BilingualContext";
 import { trpc } from "@/lib/trpc";
+import { tokenForRepoUrl } from "@/lib/githubAccounts";
 import type { WizardMode, StubDepth, StackLayer, RepositoryScanResult } from "@/lib/wizardData";
 import { STACK } from "@/lib/wizardData";
 import { ArrowRightIcon, ScanIcon, FrameIcon, SparklesIcon, ChevronDownIcon, ChevronUpIcon, CpuIcon } from "lucide-react";
@@ -108,7 +109,11 @@ export default function Step0Mode() {
     setScanning(true);
     setScanError(null);
     setScanLog(["→ Validating repository URL…", "→ Reading repository tree and configuration files (read-only)…"]);
-    scanRepository.mutate({ repoUrl: config.existingRepoUrl, githubToken: sessionStorage.getItem("sandwich_github_pat") ?? undefined, deepAnalysis: true }, {
+    const githubToken = tokenForRepoUrl(config.existingRepoUrl);
+    if (githubToken) {
+      try { sessionStorage.setItem("sandwich_github_pat", githubToken); } catch { /* ignore */ }
+    }
+    scanRepository.mutate({ repoUrl: config.existingRepoUrl, githubToken, deepAnalysis: true }, {
       onSuccess: (result) => {
         setRepositoryScan(result);
         setScanning(false);

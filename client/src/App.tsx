@@ -10,6 +10,7 @@ import Home from "./pages/Home";
 import BuildHistory from "./pages/BuildHistory";
 import CurrentBuild from "./pages/CurrentBuild";
 import LLMSettings from "./pages/LLMSettings";
+import GitHubSettings from "./pages/GitHubSettings";
 import AuthGate from "./components/AuthGate";
 import BiambientPeach from "./components/BiambientPeach";
 
@@ -46,6 +47,11 @@ function Router() {
       <Route path="/settings/llm">
         <AuthGate>
           <LLMSettings />
+        </AuthGate>
+      </Route>
+      <Route path="/settings/github">
+        <AuthGate>
+          <GitHubSettings />
         </AuthGate>
       </Route>
       <Route path="/404" component={NotFound} />
